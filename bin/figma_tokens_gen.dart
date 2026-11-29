@@ -1,10 +1,12 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:args/args.dart';
 import 'package:figma_tokens_gen/figma_tokens_gen.dart';
+import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
-const _version = '1.2.1';
+const _version = '1.3.0';
 
 Future<void> main(List<String> arguments) async {
   final parser = _buildArgParser();
@@ -31,20 +33,73 @@ Future<void> main(List<String> arguments) async {
 
   final quiet = args.flag('quiet');
   final check = args.flag('check');
-  final converter = TokenConverter(
-    emitter: DartColorsEmitter(
-      className: args.option('class-name')!,
-      paletteClassName: args.option('palette-class-name')!,
-      fileName: args.option('file-name')!,
-      materialImport: args.option('material-import')!,
-      emitPalettes: args.flag('palettes'),
-    ),
+  final watch = args.flag('watch');
+  if (check && watch) {
+    _fail('--check writes nothing, so there is nothing for --watch to redo.');
+    return;
+  }
+
+  final input = args.option('input')!;
+  final output = args.option('output')!;
+
+  final converter = TokenConverter(emitter: _emitterFrom(args));
+
+  Future<void> generate() => _generate(
+    converter,
+    input: input,
+    output: output,
+    check: check,
+    quiet: quiet,
+    strict: args.flag('strict'),
   );
 
+  await generate();
+  if (watch) await _watch(input, generate, quiet: quiet);
+}
+
+/// Builds the emitter named by `--emitter`.
+///
+/// `--class-name` and `--file-name` have no single default: each emitter
+/// writes a different kind of file, so an unset option falls back to that
+/// emitter's own name rather than the colour class's.
+TokenEmitter _emitterFrom(ArgResults args) {
+  final name = args.option('emitter')!;
+  final className = args.option('class-name');
+  final fileName = args.option('file-name');
+  final materialImport = args.option('material-import')!;
+
+  return switch (name) {
+    'colors' => DartColorsEmitter(
+      className: className ?? DartColorsEmitter.defaultClassName,
+      paletteClassName: args.option('palette-class-name')!,
+      fileName: fileName ?? DartColorsEmitter.defaultFileName,
+      materialImport: materialImport,
+      emitPalettes: args.flag('palettes'),
+    ),
+    'theme-extension' => ThemeExtensionEmitter(
+      className: className ?? ThemeExtensionEmitter.defaultClassName,
+      fileName: fileName ?? ThemeExtensionEmitter.defaultFileName,
+      materialImport: materialImport,
+    ),
+    // Unreachable: the parser rejects anything outside `allowed` first.
+    _ => throw ArgumentError.value(name, 'emitter', 'Unknown emitter'),
+  };
+}
+
+/// One conversion run. Every failure is reported and sets [exitCode]; none is
+/// allowed to escape, so a watch loop survives a token file saved mid-edit.
+Future<void> _generate(
+  TokenConverter converter, {
+  required String input,
+  required String output,
+  required bool check,
+  required bool quiet,
+  required bool strict,
+}) async {
   try {
     final result = await converter.convert(
-      inputPath: args.option('input')!,
-      outputPath: args.option('output')!,
+      inputPath: input,
+      outputPath: output,
       checkOnly: check,
     );
     _reportWarnings(result.warnings);
@@ -56,7 +111,7 @@ Future<void> main(List<String> arguments) async {
       return;
     }
     if (!quiet) _report(result, check: check);
-    if (args.flag('strict') && result.warnings.isNotEmpty) {
+    if (strict && result.warnings.isNotEmpty) {
       _fail('${result.warnings.length} warning(s) with --strict.');
     }
   } on ConversionException catch (e) {
@@ -66,6 +121,90 @@ Future<void> main(List<String> arguments) async {
   } on FileSystemException catch (e) {
     _fail('${e.message} (${e.path})');
   }
+}
+
+// --- watch mode ------------------------------------------------------------
+
+/// Regenerates whenever a `.json` file under [input] changes, until the
+/// process is interrupted.
+///
+/// A single file as the input is watched through its directory: an editor
+/// saves by replacing the file, which a watch on the file itself does not
+/// survive.
+Future<void> _watch(
+  String input,
+  Future<void> Function() generate, {
+  required bool quiet,
+}) async {
+  final directory = Directory(input).existsSync()
+      ? Directory(input)
+      : File(input).absolute.parent;
+  if (!directory.existsSync()) {
+    _fail('Nothing to watch: "$input" does not exist.');
+    return;
+  }
+
+  if (!quiet) {
+    stdout.writeln(
+      _dim(stdout, 'Watching ${_shown(directory.path)} — Ctrl-C to stop.'),
+    );
+  }
+
+  await rebuildOn(
+    directory
+        .watch(recursive: true)
+        .where((event) => p.extension(event.path).toLowerCase() == '.json'),
+    () async {
+      // A failure that has since been fixed should not outlive its run.
+      exitCode = 0;
+      await generate();
+    },
+  );
+}
+
+/// Runs [rebuild] once per burst of [events], never two at a time.
+///
+/// Saving one file produces several events — editors write through a
+/// temporary file — so [window] collapses a burst into a single rebuild.
+/// Events arriving while a rebuild is running queue exactly one more, so no
+/// change is missed and none piles up.
+///
+/// Returns once [events] is done and the last rebuild has finished.
+@visibleForTesting
+Future<void> rebuildOn(
+  Stream<Object?> events,
+  Future<void> Function() rebuild, {
+  Duration window = const Duration(milliseconds: 150),
+}) async {
+  final finished = Completer<void>();
+  var dirty = false;
+  var closed = false;
+  Future<void>? draining;
+
+  Future<void> drain() async {
+    while (dirty) {
+      await Future<void>.delayed(window);
+      // Every event seen up to here is covered by the rebuild about to run.
+      dirty = false;
+      await rebuild();
+    }
+    draining = null;
+    if (closed && !finished.isCompleted) finished.complete();
+  }
+
+  final subscription = events.listen(
+    (_) {
+      dirty = true;
+      draining ??= drain();
+    },
+    onDone: () {
+      closed = true;
+      if (draining == null && !finished.isCompleted) finished.complete();
+    },
+  );
+
+  await finished.future;
+  await subscription.cancel();
 }
 
 ArgParser _buildArgParser() => ArgParser()
@@ -84,21 +223,40 @@ ArgParser _buildArgParser() => ArgParser()
     valueHelp: 'path',
   )
   ..addOption(
+    'emitter',
+    abbr: 'e',
+    defaultsTo: 'colors',
+    allowed: ['colors', 'theme-extension'],
+    allowedHelp: {
+      'colors': 'A class of static const Color members, plus palette maps.',
+      'theme-extension':
+          'A ThemeExtension subclass, for colours that travel with\n'
+          'the theme and animate between light and dark.',
+    },
+    help: 'What to generate.',
+  )
+  ..addOption(
     'class-name',
-    defaultsTo: DartColorsEmitter.defaultClassName,
-    help: 'Name of the generated colour constants class.',
+    help:
+        'Name of the generated class. Defaults to\n'
+        '${DartColorsEmitter.defaultClassName}, or '
+        '${ThemeExtensionEmitter.defaultClassName} with\n'
+        '--emitter theme-extension.',
     valueHelp: 'name',
   )
   ..addOption(
     'palette-class-name',
     defaultsTo: DartColorsEmitter.defaultPaletteClassName,
-    help: 'Name of the generated palette-map class.',
+    help: 'Name of the generated palette-map class.\n(--emitter colors only.)',
     valueHelp: 'name',
   )
   ..addOption(
     'file-name',
-    defaultsTo: DartColorsEmitter.defaultFileName,
-    help: 'Name of the generated file.',
+    help:
+        'Name of the generated file. Defaults to\n'
+        '${DartColorsEmitter.defaultFileName}, or '
+        '${ThemeExtensionEmitter.defaultFileName} with\n'
+        '--emitter theme-extension.',
     valueHelp: 'file.dart',
   )
   ..addOption(
@@ -112,7 +270,9 @@ ArgParser _buildArgParser() => ArgParser()
   ..addFlag(
     'palettes',
     defaultsTo: true,
-    help: 'Also emit Map<String, Color> palettes grouped by category.',
+    help:
+        'Also emit Map<String, Color> palettes grouped by category.\n'
+        '(--emitter colors only.)',
   )
   ..addFlag(
     'strict',
@@ -127,6 +287,14 @@ ArgParser _buildArgParser() => ArgParser()
     help:
         'Write nothing; exit non-zero if the generated file is missing or\n'
         'out of date. For CI.',
+  )
+  ..addFlag(
+    'watch',
+    abbr: 'w',
+    negatable: false,
+    help:
+        'Regenerate whenever a token file changes, until interrupted.\n'
+        'A failing run is reported and watching continues.',
   )
   ..addFlag(
     'quiet',
@@ -168,7 +336,8 @@ void _report(ConversionResult result, {required bool check}) {
   stdout.writeln(
     _ok(
       '${check ? 'Up to date' : 'Wrote'} ${_bold('${result.colorCount}')} '
-      'colours in ${_bold('${result.categoryCount}')} '
+      'colour${result.colorCount == 1 ? '' : 's'} in '
+      '${_bold('${result.categoryCount}')} '
       'categor${result.categoryCount == 1 ? 'y' : 'ies'}',
     ),
   );
