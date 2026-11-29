@@ -18,12 +18,12 @@
 /// );
 /// print('Generated ${result.colorCount} colours.');
 /// ```
+///
+/// Where `dart:io` is not available — a Flutter web app, a browser
+/// playground — import `package:figma_tokens_gen/core.dart` instead. It is
+/// this library without [TokenConverter], the one part that reads and writes
+/// files.
 library;
 
-export 'src/color_value_parser.dart';
-export 'src/emitter/dart_colors_emitter.dart';
-export 'src/emitter/token_emitter.dart';
-export 'src/models/color_token.dart';
-export 'src/naming.dart';
+export 'core.dart';
 export 'src/token_converter.dart';
-export 'src/token_parser.dart';
