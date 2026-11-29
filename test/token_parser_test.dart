@@ -176,6 +176,19 @@ void main() {
       final brand = (first['color']! as Map)['brand']! as Map;
       expect(brand.keys, ['a'], reason: 'the input map must be untouched');
     });
+
+    test('a single document is not copied, and still not modified', () {
+      // One document skips the merge, and so the defensive deep copy with it.
+      final document = _parser.documentOf(
+        '{"color": {"brand": {"a": "#000000"}}}',
+      );
+
+      final tokens = _parser.parseDocuments([document]);
+
+      expect(tokens.colorCount, 1);
+      final brand = (document['color']! as Map)['brand']! as Map;
+      expect(brand.keys, ['a'], reason: 'the input map must be untouched');
+    });
   });
 
   group('aliases', () {

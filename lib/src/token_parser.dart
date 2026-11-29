@@ -105,8 +105,17 @@ class TokenParser {
   ///
   /// The inputs are not modified.
   TokenSet parseDocuments(Iterable<Map<String, Object?>> documents) {
+    // One document has nothing to merge with, so it needs no defensive copy
+    // either: resolving only reads. That is the common case — a single file,
+    // or a whole export handed over as one map — and the copy is the most
+    // expensive thing the parser does on a large token set.
+    final list = documents is List<Map<String, Object?>>
+        ? documents
+        : documents.toList(growable: false);
+    if (list.length == 1) return _resolve(list.first);
+
     final merged = <String, Object?>{};
-    for (final document in documents) {
+    for (final document in list) {
       _mergeInto(merged, document);
     }
     return _resolve(merged);
