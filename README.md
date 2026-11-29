@@ -3,7 +3,12 @@
 [![pub package](https://img.shields.io/pub/v/figma_tokens_gen.svg)](https://pub.dev/packages/figma_tokens_gen)
 [![pub points](https://img.shields.io/pub/points/figma_tokens_gen)](https://pub.dev/packages/figma_tokens_gen/score)
 [![CI](https://github.com/CtrlAltDevelop/figma_tokens_gen/actions/workflows/ci.yml/badge.svg)](https://github.com/CtrlAltDevelop/figma_tokens_gen/actions/workflows/ci.yml)
-[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/CtrlAltDevelop/figma_tokens_gen/blob/main/LICENSE)
+[![license: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
+[![live demo](https://img.shields.io/badge/demo-live-brightgreen)](https://ctrlaltdevelop.github.io/figma_tokens_gen/)
+[![pub likes](https://img.shields.io/pub/likes/figma_tokens_gen)](https://pub.dev/packages/figma_tokens_gen)
+[![Dart](https://img.shields.io/badge/dart-%5E3.12.0-0175C2?logo=dart&logoColor=white)](https://dart.dev)
+[![Flutter](https://img.shields.io/badge/flutter-%E2%89%A53.44.0-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
+[![last commit](https://img.shields.io/github/last-commit/CtrlAltDevelop/figma_tokens_gen)](https://github.com/CtrlAltDevelop/figma_tokens_gen/commits/main)
 
 Generate Flutter `Color` constants and palette maps from Figma design-token
 JSON exports.
@@ -15,6 +20,13 @@ no string keys in your widget code.
 ```dart
 Container(color: AppColors.primaryMain);
 ```
+
+Or generate a `ThemeExtension` instead, when the palette has to change between
+light and dark — see [ThemeExtension output](#themeextension-output).
+
+Paste your own export into the
+**[live playground](https://ctrlaltdevelop.github.io/figma_tokens_gen/)** to
+see the swatches and the Dart file it generates, without installing anything.
 
 ## Requirements
 
@@ -50,7 +62,7 @@ Or add it to `pubspec.yaml` yourself. It is a build-time tool, so it belongs in
 
 ```yaml
 dev_dependencies:
-  figma_tokens_gen: ">=1.2.1 <2.0.0"
+  figma_tokens_gen: ">=1.3.0 <2.0.0"
 ```
 
 then:
@@ -75,11 +87,13 @@ dart run figma_tokens_gen --input tokens --output lib/generated/theme
 | --- | --- | --- |
 | `-i, --input` | `tokens` | Directory (searched recursively) or a single JSON file |
 | `-o, --output` | `lib/generated/theme` | Directory the generated file is written to |
-| `--class-name` | `AppColors` | Name of the constants class |
-| `--palette-class-name` | `AppColorPalette` | Name of the palette-map class |
-| `--file-name` | `app_colors.dart` | Name of the generated file |
+| `-e, --emitter` | `colors` | What to generate: `colors` or `theme-extension` |
+| `--class-name` | per emitter | Name of the generated class |
+| `--palette-class-name` | `AppColorPalette` | Name of the palette-map class (`colors` only) |
+| `--file-name` | per emitter | Name of the generated file |
 | `--material-import` | `package:material_ui/material_ui.dart` | Import the generated file uses for `Color` |
-| `--no-palettes` | _(palettes on)_ | Skip the `Map<String, Color>` class |
+| `--no-palettes` | _(palettes on)_ | Skip the `Map<String, Color>` class (`colors` only) |
+| `-w, --watch` | off | Regenerate whenever a token file changes, until interrupted |
 | `--check` | off | Write nothing; exit non-zero if the generated file is missing or out of date |
 | `--strict` | off | Exit non-zero if any token was skipped |
 | `-q, --quiet` | off | Suppress progress output (warnings still print) |
@@ -218,6 +232,65 @@ members of one name (or two identical keys in a `const` map) would not compile.
 The output contains **no timestamp**, so re-running the generator with unchanged
 tokens produces no diff.
 
+## ThemeExtension output
+
+Constants are the right answer when one palette serves the whole app. When the
+palette has to change — light and dark, or a per-brand theme —
+`--emitter theme-extension` generates a
+[`ThemeExtension`](https://api.flutter.dev/flutter/material/ThemeExtension-class.html)
+instead, so the colours travel with the theme:
+
+```bash
+dart run figma_tokens_gen -i tokens -o lib/generated/theme \
+  --emitter theme-extension
+```
+
+```dart
+@immutable
+class AppColorsTheme extends ThemeExtension<AppColorsTheme> {
+  const AppColorsTheme({required this.primaryMain, ...});
+
+  /// The values exactly as exported from Figma.
+  static const AppColorsTheme figma = AppColorsTheme(
+    primaryMain: Color(0xFF3B5BFF),
+    ...
+  );
+
+  final Color primaryMain;
+
+  @override
+  AppColorsTheme copyWith({Color? primaryMain, ...}) => ...;
+
+  @override
+  AppColorsTheme lerp(ThemeExtension<AppColorsTheme>? other, double t) => ...;
+}
+
+/// `context.appColorsTheme`, in place of
+/// `Theme.of(context).extension<AppColorsTheme>()!`.
+extension AppColorsThemeContext on BuildContext { ... }
+```
+
+Register the exported values, override what a dark theme changes, and read
+them anywhere:
+
+```dart
+MaterialApp(
+  theme: ThemeData(extensions: const [AppColorsTheme.figma]),
+  darkTheme: ThemeData(
+    extensions: [AppColorsTheme.figma.copyWith(surfacePage: Colors.black)],
+  ),
+);
+
+Container(color: context.appColorsTheme.primaryMain);
+```
+
+`copyWith` and `lerp` cover every token, so a theme change animates like the
+rest of Material, and the `BuildContext` getter falls back to
+`AppColorsTheme.figma` when a theme carries no extension — a widget never
+reads a null palette. `--class-name` renames the class and the getter with it;
+`--palette-class-name` and `--no-palettes` belong to the `colors` emitter and
+are ignored here.
+
 ## Multiple files
 
 When `--input` is a directory, every `.json` file under it is read in sorted
@@ -252,6 +325,9 @@ final merged = parser.parseDocuments([
 // Emit with your own class names.
 final source = const DartColorsEmitter(className: 'BrandColors').emit(tokens);
 
+// Or the same tokens as a ThemeExtension.
+final theme = const ThemeExtensionEmitter(className: 'BrandTheme').emit(tokens);
+
 // Or run the whole pipeline.
 final result = await TokenConverter().convert(
   inputPath: 'tokens',
@@ -259,9 +335,46 @@ final result = await TokenConverter().convert(
 );
 ```
 
-To generate something other than a Flutter colour class — a `ThemeExtension`,
-CSS variables, Compose tokens — implement `TokenEmitter` and pass it to
+Where `dart:io` is not available — a Flutter web app, a browser playground, a
+sandboxed plugin — import `package:figma_tokens_gen/core.dart` instead. It is
+the same library without `TokenConverter`, the one part that reads and writes
+files:
+
+```dart
+import 'package:figma_tokens_gen/core.dart';
+
+final tokens = const TokenParser().parseJson(jsonFromAnHttpCall);
+final source = const DartColorsEmitter().emit(tokens);
+```
+
+That is what the [live
+playground](https://ctrlaltdevelop.github.io/figma_tokens_gen/) runs: the real
+parser and emitter, compiled to JavaScript.
+
+To generate something the two built-in emitters do not — CSS variables,
+Compose tokens, a JSON manifest — implement `TokenEmitter` and pass it to
 `TokenConverter`. The parser and CLI need no changes.
+
+## Watch mode
+
+While tokens are still moving, `--watch` regenerates on every change under the
+input path and keeps going until you interrupt it:
+
+```bash
+dart run figma_tokens_gen -i tokens -o lib/generated/theme --watch
+```
+
+One save often reaches the filesystem as several events — editors write
+through a temporary file — so a burst is collapsed into a single run, and two
+runs never overlap. A run that fails is reported and watching continues, which
+is what you want when a file is saved halfway through an edit:
+
+```
+✗ TokenParseException: Invalid JSON: Unexpected character (in tokens/semantic.json)
+```
+
+`--watch` and `--check` are mutually exclusive: `--check` writes nothing, so
+there is nothing for a rerun to redo.
 
 ## Wiring it into a build
 
@@ -282,6 +395,24 @@ tokens, without touching the working tree:
 dart run figma_tokens_gen -i tokens -o lib/generated/theme --check
 ```
 
+## Development
+
+```bash
+dart pub get
+dart analyze
+dart test
+```
+
+The [live playground](https://ctrlaltdevelop.github.io/figma_tokens_gen/) is a
+Flutter web app in [`demo/`](demo), deployed to GitHub Pages on every push to
+`main`. It is a package of its own, excluded from the published archive:
+
+```bash
+cd demo && flutter run -d chrome
+```
+
+Issues: <https://github.com/CtrlAltDevelop/figma_tokens_gen/issues>
+
 ## License
 
-MIT
+AGPL-3.0-only
