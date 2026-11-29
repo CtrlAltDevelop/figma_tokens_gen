@@ -103,7 +103,11 @@ class TokenConverter {
           _significant(await outputFile.readAsString()) != _significant(source);
     } else {
       await Directory(outputPath).create(recursive: true);
-      await outputFile.writeAsString(source);
+      // Left alone when identical: a rewrite bumps the mtime, which wakes
+      // the analyzer and hot reload for nothing, most often under --watch.
+      final unchanged =
+          outputFile.existsSync() && await outputFile.readAsString() == source;
+      if (!unchanged) await outputFile.writeAsString(source);
     }
 
     return ConversionResult(
