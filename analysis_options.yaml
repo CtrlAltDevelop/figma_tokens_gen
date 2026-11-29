@@ -24,6 +24,9 @@ analyzer:
     # Output of the example script: generated Flutter source, which this
     # pure-Dart package has no flutter dependency to resolve.
     - example/generated/**
+    # The GitHub Pages playground: a Flutter package of its own, analysed by
+    # `flutter analyze` inside demo/ against its own options.
+    - demo/**
 
 # For more information about the core and recommended set of lints, see
 # https://dart.dev/go/core-lints
