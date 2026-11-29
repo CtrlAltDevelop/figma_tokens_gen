@@ -21,6 +21,67 @@ void main() {
     test('returns an empty list for empty input', () {
       expect(Naming.words('   '), isEmpty);
     });
+
+    // The scanner replaced a chain of regular expressions; these are the
+    // cases where the two could plausibly have parted ways.
+    test(
+      'an illegal character joins its neighbours, it does not split them',
+      () {
+        expect(Naming.words('a&b'), ['ab']);
+        expect(
+          Naming.words('a&B'),
+          ['aB'],
+          reason:
+              'the camel boundary reads the name as authored, where `a` is '
+              'followed by `&`, not by `B`',
+        );
+      },
+    );
+
+    test('splits on whitespace beyond ASCII', () {
+      expect(Naming.words('text\u00a0soft'), ['text', 'soft']);
+      expect(Naming.words('text\u2003soft'), ['text', 'soft']);
+    });
+
+    test('keeps the characters a Dart identifier allows', () {
+      expect(Naming.words(r'a$b'), [r'a$b']);
+      expect(Naming.words('a_b'), [
+        'a',
+        'b',
+      ], reason: 'an underscore separates words even though Dart allows it');
+    });
+
+    test('splits a digit-to-capital boundary, not letter-to-digit', () {
+      expect(Naming.words('gray600Dark'), ['gray600', 'Dark']);
+    });
+
+    test('a run of capitals is one word, whatever follows it', () {
+      // Only lower-or-digit followed by a capital is a boundary, so an
+      // acronym absorbs the word after it. `backgroundBG` splits; `BGColor`
+      // does not. Long-standing behaviour, pinned here because it surprises.
+      expect(Naming.words('BGColor'), ['BGColor']);
+      expect(Naming.words('USD'), ['USD']);
+      expect(Naming.words('backgroundBG'), ['background', 'BG']);
+    });
+  });
+
+  group('Naming.memberNameOf', () {
+    test('matches memberName with the category already converted', () {
+      for (final (category, token) in const [
+        ('primary', 'extraLight'),
+        ('Background Group', 'bg'),
+        ('gray', '600'),
+        ('', 'class'),
+        ('primary', ''),
+        ('!!!', 'main'),
+      ]) {
+        expect(
+          Naming.memberNameOf(Naming.toLowerCamelCase(category), token),
+          Naming.memberName(category, token),
+          reason: 'for ($category, $token)',
+        );
+      }
+    });
   });
 
   group('Naming casing', () {
