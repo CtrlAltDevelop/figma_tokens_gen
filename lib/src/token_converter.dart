@@ -76,14 +76,16 @@ class TokenConverter {
       throw ConversionException('No .json token files found in "$inputPath".');
     }
 
+    // Read together rather than one after another: a token export is many
+    // small files, and the run is dominated by waiting on them.
+    final sources = await Future.wait(files.map((f) => f.readAsString()));
+
     // Decoded first and interpreted together, so an alias in one file can
     // point at a token defined in another.
-    final documents = <Map<String, Object?>>[];
-    for (final file in files) {
-      documents.add(
-        _parser.documentOf(await file.readAsString(), source: file.path),
-      );
-    }
+    final documents = [
+      for (var i = 0; i < files.length; i++)
+        _parser.documentOf(sources[i], source: files[i].path),
+    ];
 
     final tokens = _parser.parseDocuments(documents);
     if (tokens.isEmpty) {
