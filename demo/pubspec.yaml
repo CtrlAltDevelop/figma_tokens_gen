@@ -1,0 +1,25 @@
+name: figma_tokens_gen_demo
+description: >-
+  A browser playground for figma_tokens_gen: paste a Figma token export and
+  watch the Flutter Color constants it generates.
+publish_to: "none"
+version: 1.0.0
+
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.44.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ">=1.0.0 <2.0.0"
+  figma_tokens_gen:
+    path: ../
+
+dev_dependencies:
+  flutter_lints: ">=5.0.0 <7.0.0"
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

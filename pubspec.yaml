@@ -1,11 +1,12 @@
 name: figma_tokens_gen
 description: >-
-  Generate Flutter Color constants and palette maps from Figma design-token
-  JSON exports. Ships a CLI and a customisable library API.
-version: 1.2.1
+  Generate Flutter Color constants, palette maps or a ThemeExtension from
+  Figma design-token JSON exports. Ships a CLI and a customisable library API.
+version: 1.3.0
 homepage: https://github.com/CtrlAltDevelop/
 repository: https://github.com/CtrlAltDevelop/figma_tokens_gen
 issue_tracker: https://github.com/CtrlAltDevelop/figma_tokens_gen/issues
+documentation: https://ctrlaltdevelop.github.io/figma_tokens_gen/
 
 topics:
   - figma

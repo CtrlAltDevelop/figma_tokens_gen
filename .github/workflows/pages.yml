@@ -1,0 +1,30 @@
+# Publishes the demo/ playground to
+# https://ctrlaltdevelop.github.io/figma_tokens_gen/ when a pull request is
+# merged into main. The job lives once in CtrlAltDevelop/ci-workflows
+# (flutter-web-pages.yml).
+#
+# Repo Settings → Pages → Source must be "GitHub Actions".
+
+name: Pages
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  pages:
+    name: Pages
+    uses: CtrlAltDevelop/ci-workflows/.github/workflows/flutter-web-pages.yml@v1.2.0
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    with:
+      # Not example/: that stays the pure-Dart script pub.dev shows.
+      working-directory: demo

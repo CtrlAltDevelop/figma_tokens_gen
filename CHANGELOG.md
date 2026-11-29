@@ -1,5 +1,61 @@
 # Changelog
 
+## 1.3.0
+
+### Added
+
+- **A live playground.** <https://ctrlaltdevelop.github.io/figma_tokens_gen/>
+  takes a pasted token export and shows the swatches and the generated Dart —
+  either emitter — as you type, running the real parser and emitter in the
+  browser. The source is in [`demo/`](demo); it is not part of the published
+  package.
+- **A `ThemeExtension` emitter**, the alternative back-end the `TokenEmitter`
+  interface was always for. `--emitter theme-extension` generates a
+  `ThemeExtension` subclass instead of a constants class: the exported values
+  as `AppColorsTheme.figma`, a `copyWith` and a `lerp` covering every token,
+  and a `context.appColorsTheme` getter. Colours then travel with the theme
+  and animate between light and dark, instead of being read from constants:
+
+  ```dart
+  MaterialApp(
+    theme: ThemeData(extensions: const [AppColorsTheme.figma]),
+    darkTheme: ThemeData(
+      extensions: [AppColorsTheme.figma.copyWith(surfacePage: Colors.black)],
+    ),
+  );
+  ```
+
+  `--class-name` and `--file-name` now fall back to the chosen emitter's own
+  defaults rather than always to the colour class's.
+- **`package:figma_tokens_gen/core.dart`.** The parsers, emitters and naming
+  rules without `dart:io`, so the package can be imported where there is no
+  filesystem — a Flutter web app, a browser playground, a sandboxed plugin.
+  `figma_tokens_gen.dart` is unchanged: it is this library plus
+  `TokenConverter`.
+- **`--watch` (`-w`).** Regenerates whenever a `.json` file under the input
+  path changes, until interrupted. A burst of events from one save is
+  collapsed into a single run, and a run that fails — a file saved mid-edit,
+  a broken alias — is reported without ending the watch.
+- `Naming.memberNameOf`, for an emitter that has already converted the
+  category name once and should not pay for it again on every token.
+
+### Changed
+
+- **Generating is around five times faster.** On a 7200-token export,
+  emitting fell from 51 ms to 9 ms and the whole parse-and-emit from 44 ms to
+  18 ms. Three things paid for that: `Naming.words` is one pass over the code
+  units instead of a chain of four regular expressions; the category name is
+  converted once per category rather than once per token; and a string
+  literal is only escaped when it actually contains something to escape.
+  Behaviour is unchanged — including the long-standing rule that a run of
+  capitals absorbs the word after it, which is now pinned by a test.
+- **Token files are read concurrently** rather than one after another. A token
+  export is many small files and the run was dominated by waiting on them.
+- **A single document is no longer deep-copied before parsing.** The copy
+  exists so merging several documents cannot modify the caller's maps; with
+  one document there is nothing to merge, and resolving only reads.
+- The progress line says "1 colour", not "1 colours".
+
 ## 1.2.1
 
 ### Changed

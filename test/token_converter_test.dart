@@ -22,6 +22,24 @@ void main() {
     File(p.join(input, name)).writeAsStringSync(contents);
   }
 
+  test('does not rewrite the output when nothing changed', () async {
+    writeTokens('a.json', '{"primary": {"main": {"\$value": "#1A2B3C"}}}');
+    final first = await TokenConverter().convert(
+      inputPath: input,
+      outputPath: output,
+    );
+    final file = File(first.outputFile);
+    final past = DateTime.utc(2020);
+    file.setLastModifiedSync(past);
+
+    await TokenConverter().convert(inputPath: input, outputPath: output);
+    expect(file.lastModifiedSync().toUtc(), past);
+
+    writeTokens('a.json', '{"primary": {"main": {"\$value": "#000000"}}}');
+    await TokenConverter().convert(inputPath: input, outputPath: output);
+    expect(file.lastModifiedSync().toUtc(), isNot(past));
+  });
+
   test('converts a directory of token files into one Dart file', () async {
     writeTokens('a.json', '{"primary": {"main": {"\$value": "#1A2B3C"}}}');
     writeTokens('b.json', '{"text": {"soft": {"\$value": "#AABBCC"}}}');
