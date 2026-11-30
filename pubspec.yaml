@@ -15,7 +15,7 @@ topics:
   - theming
 
 environment:
-  sdk: ^3.12.0
+  sdk: ^3.14.0
 
 dependencies:
   args: ">=2.7.0 <3.0.0"
