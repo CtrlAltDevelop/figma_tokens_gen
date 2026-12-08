@@ -6,7 +6,7 @@ import 'package:figma_tokens_gen/figma_tokens_gen.dart';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
-const _version = '1.3.0';
+const _version = '1.3.1';
 
 Future<void> main(List<String> arguments) async {
   final parser = _buildArgParser();

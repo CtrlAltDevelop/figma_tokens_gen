@@ -3,7 +3,7 @@
 [![pub package](https://img.shields.io/pub/v/figma_tokens_gen.svg)](https://pub.dev/packages/figma_tokens_gen)
 [![pub points](https://img.shields.io/pub/points/figma_tokens_gen)](https://pub.dev/packages/figma_tokens_gen/score)
 [![CI](https://github.com/CtrlAltDevelop/figma_tokens_gen/actions/workflows/ci.yml/badge.svg)](https://github.com/CtrlAltDevelop/figma_tokens_gen/actions/workflows/ci.yml)
-[![license: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
+[![license: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
 [![live demo](https://img.shields.io/badge/demo-live-brightgreen)](https://ctrlaltdevelop.github.io/figma_tokens_gen/)
 [![pub likes](https://img.shields.io/pub/likes/figma_tokens_gen)](https://pub.dev/packages/figma_tokens_gen)
 [![Dart](https://img.shields.io/badge/dart-%5E3.12.0-0175C2?logo=dart&logoColor=white)](https://dart.dev)
@@ -415,4 +415,4 @@ Issues: <https://github.com/CtrlAltDevelop/figma_tokens_gen/issues>
 
 ## License
 
-AGPL-3.0-only
+BSD-3-Clause
