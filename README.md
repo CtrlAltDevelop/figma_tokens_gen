@@ -94,6 +94,8 @@ dart run figma_tokens_gen --input tokens --output lib/generated/theme
 | `--no-palettes` | _(palettes on)_ | Skip the `Map<String, Color>` class (`colors` only) |
 | `-w, --watch` | off | Regenerate whenever a token file changes, until interrupted |
 | `--check` | off | Write nothing; exit non-zero if the generated file is missing or out of date |
+| `--theme name=path` | none | A theme: files merged over `--input` (`theme-extension` only). Repeatable |
+| `--report path` | none | Write the invalid and unresolved tokens: JSON for `.json`, text otherwise, `-` to print |
 | `--strict` | off | Exit non-zero if any token was skipped |
 | `-q, --quiet` | off | Suppress progress output (warnings still print) |
 
@@ -290,6 +292,64 @@ reads a null palette. `--class-name` renames the class and the getter with it;
 `--palette-class-name` and `--no-palettes` belong to the `colors` emitter and
 are ignored here.
 
+## Spacing, typography and shadow tokens
+
+With `--emitter theme-extension` the extension carries more than colours.
+Tokens by `$type` (or `type`) become:
+
+| `$type` | Dart field | Value |
+| --- | --- | --- |
+| `dimension`, `spacing`, `sizing`, `borderRadius` | `double` | `16`, `"16px"`, `"1rem"` (16px per rem) |
+| `typography` | `TextStyle` | `fontFamily`, `fontSize`, `fontWeight` (`700` or `"bold"`), `lineHeight` (`1.5`, `"150%"`, `"24px"`), `letterSpacing` |
+| `shadow`, `boxShadow` | `List<BoxShadow>` | one layer or a list: `x`/`offsetX`, `y`/`offsetY`, `blur`, `spread`, `color` |
+
+Aliases work everywhere, including inside a typography or shadow value
+(`"fontFamily": "{font.family}"`). `copyWith` takes each, and `lerp` uses
+`TextStyle.lerp` and `BoxShadow.lerpList` — a spacing is interpolated as a
+number — so a theme change animates all of them. The `colors` emitter still
+writes colours only; the other kinds are left out of it.
+
+## Themes
+
+`--theme name=path` adds a theme. Its files are merged over the `--input`
+tokens and the result resolved as a whole, so a theme states only what differs
+and an alias in the base follows the override:
+
+```bash
+dart run figma_tokens_gen -i tokens/light -o lib/generated/theme \
+  --emitter theme-extension --theme dark=tokens/dark
+```
+
+The generated class gets one const instance per theme next to `figma` (the
+`--input` tokens): `AppColorsTheme.dark`. A token the theme does not define
+keeps the default's value. Names are camel-cased (`High Contrast` becomes
+`highContrast`).
+
+```dart
+MaterialApp(
+  theme: ThemeData(extensions: const [AppColorsTheme.figma]),
+  darkTheme: ThemeData(extensions: const [AppColorsTheme.dark]),
+);
+```
+
+Library callers pass `themePaths: {'dark': 'tokens/dark'}` to
+`TokenConverter.convert`, or `TokenParser.parseThemes` the decoded documents.
+
+## Invalid and unresolved tokens
+
+Warnings name what was skipped but not how much, or why. `--report` collects
+it: a count per kind — unresolved references, alias cycles, invalid values —
+and every token behind it, including per theme.
+
+```bash
+dart run figma_tokens_gen --report build/token-report.json   # JSON for CI
+dart run figma_tokens_gen --report -                         # text, to stdout
+```
+
+From code, `TokenReport.of(tokens)` gives `isClean`, `countsByKind`, `toText()`
+and `toJson()`; each `TokenSet.issues` entry is a `TokenIssue` with a `kind`,
+the `token` and the message.
+
 ## Multiple files
 
 When `--input` is a directory, every `.json` file under it is read in sorted
@@ -366,7 +426,11 @@ dart run figma_tokens_gen -i tokens -o lib/generated/theme --watch
 One save often reaches the filesystem as several events — editors write
 through a temporary file — so a burst is collapsed into a single run, and two
 runs never overlap. A run that fails is reported and watching continues, which
-is what you want when a file is saved halfway through an edit:
+is what you want when a file is saved halfway through an edit. Theme
+directories are watched too, and a rerun only rereads the files that changed:
+`TokenConverter` keeps what it decoded and checks each file's size and
+modification time (a file saved in the last two seconds is always reread).
+Pass `incremental: false` to turn that off.
 
 ```
 ✗ TokenParseException: Invalid JSON: Unexpected character (in tokens/semantic.json)

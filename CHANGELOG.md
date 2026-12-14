@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.4.0
+
+### Added
+
+- **Spacing, typography and shadow tokens.** `dimension`, `spacing`, `sizing`
+  and `borderRadius` tokens become `double` fields, `typography` tokens
+  `TextStyle`, `shadow` and `boxShadow` tokens `List<BoxShadow>`, in the
+  `theme-extension` output. `copyWith` and `lerp` cover them (`TextStyle.lerp`,
+  `BoxShadow.lerpList`). Aliases resolve inside composite values too.
+  `TokenSet` gains `spacings`, `typographies` and `shadows`; the `colors`
+  emitter and a colours-only `theme-extension` output are unchanged.
+- **Themes.** `--theme name=path` (repeatable) merges a directory of overrides
+  over `--input` and resolves aliases against the result, then emits a const
+  instance per theme — `AppColorsTheme.dark` — beside `figma`. Library:
+  `TokenConverter.convert(themePaths: …)`, `TokenParser.parseThemes`,
+  `TokenSet.themes`. `--watch` watches theme directories too.
+- **A report of invalid and unresolved tokens.** `--report path` writes counts
+  by kind and every skipped token, per theme, as JSON (`.json`) or text, or
+  prints text with `-`. `TokenSet.issues` carries each as a `TokenIssue` with a
+  `TokenIssueKind`; `TokenReport` renders them. `TokenSet.warnings` is
+  unchanged.
+
+### Changed
+
+- **Incremental processing.** A `TokenConverter` reuses the decoded document of
+  any file whose size and modification time are unchanged, so a `--watch`
+  rerun rereads only what was saved. `ConversionResult.reparsedFiles` says how
+  many were read; `TokenConverter(incremental: false)` turns it off.
+- A token set with only spacing, typography or shadow tokens is no longer
+  rejected as having "no colour tokens".
+
 ## 1.3.1
 
 - Licensed under BSD-3-Clause. Requires a newer Dart SDK; dependencies upgraded. No change to the public API.
