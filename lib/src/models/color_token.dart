@@ -1,5 +1,7 @@
 import 'package:meta/meta.dart';
 
+import 'design_tokens.dart';
+
 /// A single design token resolved to a concrete ARGB colour.
 @immutable
 class ColorToken {
@@ -52,7 +54,20 @@ class TokenCategory {
 /// The complete result of parsing one or more Figma token files.
 @immutable
 class TokenSet {
-  const TokenSet(this.categories, {this.warnings = const []});
+  const TokenSet(
+    this.categories, {
+    this.warnings = const [],
+    this.spacings = const [],
+    this.shadows = const [],
+    this.typographies = const [],
+    this.gradients = const [],
+    this.borders = const [],
+    this.durations = const [],
+    this.easings = const [],
+    this.opacities = const [],
+    this.themes = const {},
+    this.issues = const [],
+  });
 
   final List<TokenCategory> categories;
 
@@ -65,9 +80,78 @@ class TokenSet {
   /// them into a non-zero exit for CI.
   final List<String> warnings;
 
+  /// Spacing, sizing and radius tokens (`$type` dimension, spacing, sizing,
+  /// borderRadius).
+  final List<SpacingToken> spacings;
+
+  /// Shadow tokens (`$type` shadow or boxShadow).
+  final List<ShadowToken> shadows;
+
+  /// Text styles (`$type` typography).
+  final List<TypographyToken> typographies;
+
+  /// Linear gradients (`$type` gradient).
+  final List<GradientToken> gradients;
+
+  /// Borders and strokes (`$type` border or stroke).
+  final List<BorderToken> borders;
+
+  /// Durations (`$type` duration).
+  final List<DurationToken> durations;
+
+  /// Easing curves (`$type` cubicBezier or easing).
+  final List<EasingToken> easings;
+
+  /// Opacities (`$type` opacity).
+  final List<OpacityToken> opacities;
+
+  /// Variants of this set by theme name — `dark` — each a complete set
+  /// resolved with that theme's overrides. This set is the default theme.
+  final Map<String, TokenSet> themes;
+
+  /// The same notes as [warnings], with the token and the reason as data.
+  final List<TokenIssue> issues;
+
   /// Total number of colour tokens across every category.
   int get colorCount =>
       categories.fold(0, (sum, category) => sum + category.tokens.length);
 
-  bool get isEmpty => categories.every((category) => category.isEmpty);
+  /// Colours, spacings, shadows and text styles together.
+  int get tokenCount =>
+      colorCount +
+      spacings.length +
+      shadows.length +
+      typographies.length +
+      gradients.length +
+      borders.length +
+      durations.length +
+      easings.length +
+      opacities.length;
+
+  bool get isEmpty =>
+      categories.every((category) => category.isEmpty) &&
+      spacings.isEmpty &&
+      shadows.isEmpty &&
+      typographies.isEmpty &&
+      gradients.isEmpty &&
+      borders.isEmpty &&
+      durations.isEmpty &&
+      easings.isEmpty &&
+      opacities.isEmpty;
+
+  /// A copy of this set carrying [themes].
+  TokenSet withThemes(Map<String, TokenSet> themes) => TokenSet(
+    categories,
+    warnings: warnings,
+    spacings: spacings,
+    shadows: shadows,
+    typographies: typographies,
+    gradients: gradients,
+    borders: borders,
+    durations: durations,
+    easings: easings,
+    opacities: opacities,
+    themes: themes,
+    issues: issues,
+  );
 }

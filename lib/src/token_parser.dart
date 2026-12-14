@@ -1,7 +1,9 @@
 import 'dart:convert';
 
 import 'color_value_parser.dart';
+import 'design_value_parser.dart';
 import 'models/color_token.dart';
+import 'models/design_tokens.dart';
 
 /// Thrown when a token file cannot be understood.
 class TokenParseException implements Exception {
@@ -76,6 +78,18 @@ class TokenParser {
   /// Parses an already-decoded token document.
   TokenSet parseMap(Map<String, Object?> document) =>
       parseDocuments([document]);
+
+  /// Parses [base] as the default theme and, for each entry of [themes], a
+  /// variant: [base] with that theme's documents merged over it, then
+  /// resolved. A theme therefore only has to state what differs, and an alias
+  /// in it can point at any token of the base.
+  TokenSet parseThemes(
+    List<Map<String, Object?>> base,
+    Map<String, List<Map<String, Object?>>> themes,
+  ) => parseDocuments(base).withThemes({
+    for (final entry in themes.entries)
+      entry.key: parseDocuments([...base, ...entry.value]),
+  });
 
   /// Decodes one document without interpreting it, for callers that want to
   /// hand several to [parseDocuments] at once.
@@ -190,7 +204,7 @@ class TokenParser {
   }
 
   TokenSet _resolve(Map<String, Object?> document) {
-    final warnings = <String>[];
+    final sink = _Sink();
     final categories = <TokenCategory>[];
 
     for (final entry in document.entries) {
@@ -199,7 +213,7 @@ class TokenParser {
       if (value is String) {
         // A bare colour at the root is a token too; anything else — a title,
         // a version string — is not worth a warning.
-        if (_looksLikeColour(value)) warnings.add(_rootTokenWarning(entry.key));
+        if (_looksLikeColour(value)) sink.rootToken(entry.key);
         continue;
       }
       if (value is! Map<String, Object?>) continue;
@@ -208,7 +222,7 @@ class TokenParser {
         // A token at the root has no category to prefix its name with, which
         // is the one shape this generator cannot name. Say so rather than
         // dropping it silently.
-        warnings.add(_rootTokenWarning(entry.key));
+        sink.rootToken(entry.key);
         continue;
       }
 
@@ -220,7 +234,7 @@ class TokenParser {
         inheritedType: _groupType(document),
         category: entry.key,
         out: tokens,
-        warnings: warnings,
+        sink: sink,
       );
       if (tokens.isNotEmpty) {
         categories.add(
@@ -234,13 +248,18 @@ class TokenParser {
 
     return TokenSet(
       categories.toList(growable: false),
-      warnings: warnings.toList(growable: false),
+      warnings: sink.issues.map((i) => i.message).toList(growable: false),
+      spacings: sink.spacings,
+      shadows: sink.shadows,
+      typographies: sink.typographies,
+      gradients: sink.gradients,
+      borders: sink.borders,
+      durations: sink.durations,
+      easings: sink.easings,
+      opacities: sink.opacities,
+      issues: sink.issues,
     );
   }
-
-  static String _rootTokenWarning(String key) =>
-      'Token "$key" sits at the root of the document, outside any category, '
-      'and was skipped.';
 
   /// Whether a root-level string is plainly meant as a colour: a `#` hex or an
   /// alias. A bare `100` could as well be a version number, so it is not.
@@ -262,7 +281,7 @@ class TokenParser {
     required String? inheritedType,
     required String category,
     required List<ColorToken> out,
-    required List<String> warnings,
+    required _Sink sink,
   }) {
     final groupType = _groupType(group) ?? inheritedType;
     for (final entry in group.entries) {
@@ -277,18 +296,28 @@ class TokenParser {
           inheritedType: groupType,
           category: category,
           out: out,
-          warnings: warnings,
+          sink: sink,
         );
         continue;
       }
 
       final name = childPath.join('/');
+      final label = '$category/$name';
+      if (_collectOther(
+        entry.value,
+        inheritedType: groupType,
+        root: root,
+        label: label,
+        sink: sink,
+      )) {
+        continue;
+      }
       final argb = _valueOf(
         entry.value,
         inheritedType: groupType,
         root: root,
-        label: '$category/$name',
-        warnings: warnings,
+        label: label,
+        sink: sink,
       );
       if (argb != null) out.add(ColorToken(name: name, argb: argb));
     }
@@ -312,7 +341,7 @@ class TokenParser {
     required String? inheritedType,
     required Map<String, Object?> root,
     required String label,
-    required List<String> warnings,
+    required _Sink sink,
   }) {
     var node = entry;
     var inherited = inheritedType;
@@ -330,7 +359,9 @@ class TokenParser {
         // a token that says it is `color` and cannot be read is a mistake
         // worth surfacing, not a silent hole in the generated file.
         if (argb == null && type != null) {
-          warnings.add(
+          sink.issue(
+            TokenIssueKind.invalidValue,
+            label,
             'Token "$label" is declared a colour, but its value could not '
             'be read as one. It was skipped.',
           );
@@ -339,7 +370,9 @@ class TokenParser {
       }
 
       if (!visited.add(reference)) {
-        warnings.add(
+        sink.issue(
+          TokenIssueKind.aliasCycle,
+          label,
           'Token "$label" is part of an alias cycle through '
           '"{$reference}" and was skipped.',
         );
@@ -349,14 +382,18 @@ class TokenParser {
       final found = _lookup(root, reference);
       final target = found?.node;
       if (target == null) {
-        warnings.add(
+        sink.issue(
+          TokenIssueKind.unresolvedReference,
+          label,
           'Token "$label" references "{$reference}", which no token defines. '
           'It was skipped.',
         );
         return null;
       }
       if (_isGroup(target)) {
-        warnings.add(
+        sink.issue(
+          TokenIssueKind.referenceToGroup,
+          label,
           'Token "$label" references "{$reference}", which is a group of '
           'tokens rather than a single token. It was skipped.',
         );
@@ -366,7 +403,247 @@ class TokenParser {
       inherited = found!.inheritedType;
     }
 
-    warnings.add(
+    sink.issue(
+      TokenIssueKind.aliasTooDeep,
+      label,
+      'Token "$label" was skipped: its alias chain is longer than '
+      '$maxAliasHops references.',
+    );
+    return null;
+  }
+
+  // --- spacing, typography and shadow ---------------------------------------
+
+  static const Set<String> _spacingTypes = {
+    'dimension',
+    'spacing',
+    'sizing',
+    'borderradius',
+    'radius',
+  };
+  static const Set<String> _shadowTypes = {'shadow', 'boxshadow'};
+  static const Set<String> _easingTypes = {'cubicbezier', 'easing'};
+  static const Set<String> _borderTypes = {'border', 'stroke'};
+  static const Set<String> _gradientTypes = {'gradient', 'lineargradient'};
+
+  /// Handles a token whose type is not colour, if it is one of the kinds
+  /// this parser reads. Returns whether it took the token.
+  bool _collectOther(
+    Object? entry, {
+    required String? inheritedType,
+    required Map<String, Object?> root,
+    required String label,
+    required _Sink sink,
+  }) {
+    var type = _typeOf(entry) ?? inheritedType;
+    // An alias with no type of its own takes the type of what it names.
+    if (type == null && _referenceOf(_unwrap(entry)) != null) {
+      type = _follow(
+        entry,
+        inheritedType: inheritedType,
+        root: root,
+        label: label,
+        sink: null,
+      )?.type;
+    }
+    final kind = type?.trim().toLowerCase();
+    final isSpacing = _spacingTypes.contains(kind);
+    final isShadow = _shadowTypes.contains(kind);
+    final isGradient = _gradientTypes.contains(kind);
+    final isBorder = _borderTypes.contains(kind);
+    final isDuration = kind == 'duration';
+    final isOpacity = kind == 'opacity';
+    final isEasing = _easingTypes.contains(kind);
+    final isTypography = kind == 'typography';
+    final known =
+        isSpacing ||
+        isShadow ||
+        isTypography ||
+        isGradient ||
+        isBorder ||
+        isDuration ||
+        isEasing ||
+        isOpacity;
+    if (!known) return false;
+
+    final found = _follow(
+      entry,
+      inheritedType: inheritedType,
+      root: root,
+      label: label,
+      sink: sink,
+    );
+    if (found == null) return true;
+
+    Object? deref(Object? value) => _follow(
+      value,
+      inheritedType: null,
+      root: root,
+      label: label,
+      sink: sink,
+    )?.raw;
+
+    if (isSpacing) {
+      final value = DesignValueParser.dimension(found.raw);
+      if (value != null) {
+        sink.spacings.add(SpacingToken(name: label, value: value));
+        return true;
+      }
+    } else if (isOpacity) {
+      final value = DesignValueParser.opacity(found.raw);
+      if (value != null) {
+        sink.opacities.add(OpacityToken(name: label, value: value));
+        return true;
+      }
+    } else if (isDuration) {
+      final micros = DesignValueParser.duration(found.raw);
+      if (micros != null) {
+        sink.durations.add(DurationToken(name: label, microseconds: micros));
+        return true;
+      }
+    } else if (isEasing) {
+      final p = DesignValueParser.easing(found.raw, deref);
+      if (p != null) {
+        sink.easings.add(
+          EasingToken(name: label, x1: p[0], y1: p[1], x2: p[2], y2: p[3]),
+        );
+        return true;
+      }
+    } else if (isBorder) {
+      final border = DesignValueParser.border(found.raw, label, deref);
+      if (border != null) {
+        sink.borders.add(border);
+        return true;
+      }
+    } else if (isGradient) {
+      final gradient = DesignValueParser.gradient(found.raw, deref);
+      if (gradient != null) {
+        sink.gradients.add(
+          GradientToken(
+            name: label,
+            angle: gradient.angle,
+            stops: gradient.stops,
+          ),
+        );
+        return true;
+      }
+    } else if (isShadow) {
+      final layers = DesignValueParser.shadow(found.raw, deref);
+      if (layers != null) {
+        sink.shadows.add(ShadowToken(name: label, layers: layers));
+        return true;
+      }
+    } else {
+      final token = _typography(found.raw, label, deref);
+      if (token != null) {
+        sink.typographies.add(token);
+        return true;
+      }
+    }
+    sink.issue(
+      TokenIssueKind.invalidValue,
+      label,
+      'Token "$label" is declared $kind, but its value could not be read '
+      'as one. It was skipped.',
+    );
+    return true;
+  }
+
+  static TypographyToken? _typography(
+    Object? raw,
+    String label,
+    Object? Function(Object?) deref,
+  ) {
+    if (raw is! Map<String, Object?>) return null;
+    Object? field(String key) => raw.containsKey(key) ? deref(raw[key]) : null;
+
+    final family = field('fontFamily');
+    final fontSize = field('fontSize');
+    final weight = field('fontWeight');
+    final lineHeight = field('lineHeight');
+    final spacing = field('letterSpacing');
+    final size = DesignValueParser.dimension(fontSize);
+    final height = DesignValueParser.lineHeight(lineHeight, fontSize: size);
+    final letters = DesignValueParser.dimension(spacing);
+    final familyName = family is List ? family.firstOrNull : family;
+
+    // A part that is present but unreadable fails the style: a style with its
+    // size silently missing would render at the default size.
+    if ((fontSize != null && size == null) ||
+        (weight != null && DesignValueParser.fontWeight(weight) == null) ||
+        (lineHeight != null && height == null) ||
+        (spacing != null && letters == null) ||
+        (familyName != null && familyName is! String)) {
+      return null;
+    }
+    final parts = [family, fontSize, weight, lineHeight, spacing];
+    if (parts.every((part) => part == null)) return null;
+    return TypographyToken(
+      name: label,
+      fontFamily: familyName as String?,
+      fontSize: size,
+      fontWeight: DesignValueParser.fontWeight(weight),
+      lineHeight: height,
+      letterSpacing: letters,
+    );
+  }
+
+  /// Follows the alias chain from [entry] to the token that holds a value.
+  ///
+  /// With a [sink], a broken chain is reported; without one, it only returns
+  /// `null`, for callers that are asking "what type is this?" and will ask
+  /// again, loudly, if they care.
+  ({Object? raw, String? type})? _follow(
+    Object? entry, {
+    required String? inheritedType,
+    required Map<String, Object?> root,
+    required String label,
+    required _Sink? sink,
+  }) {
+    var node = entry;
+    var inherited = inheritedType;
+    final visited = <String>{};
+    for (var hop = 0; hop <= maxAliasHops; hop++) {
+      final type = _typeOf(node) ?? inherited;
+      final raw = _unwrap(node);
+      final reference = _referenceOf(raw);
+      if (reference == null) return (raw: raw, type: type);
+
+      if (!visited.add(reference)) {
+        sink?.issue(
+          TokenIssueKind.aliasCycle,
+          label,
+          'Token "$label" is part of an alias cycle through '
+          '"{$reference}" and was skipped.',
+        );
+        return null;
+      }
+      final found = _lookup(root, reference);
+      final target = found?.node;
+      if (target == null) {
+        sink?.issue(
+          TokenIssueKind.unresolvedReference,
+          label,
+          'Token "$label" references "{$reference}", which no token defines. '
+          'It was skipped.',
+        );
+        return null;
+      }
+      if (_isGroup(target)) {
+        sink?.issue(
+          TokenIssueKind.referenceToGroup,
+          label,
+          'Token "$label" references "{$reference}", which is a group of '
+          'tokens rather than a single token. It was skipped.',
+        );
+        return null;
+      }
+      node = target;
+      inherited = found!.inheritedType;
+    }
+    sink?.issue(
+      TokenIssueKind.aliasTooDeep,
+      label,
       'Token "$label" was skipped: its alias chain is longer than '
       '$maxAliasHops references.',
     );
@@ -429,4 +706,28 @@ class TokenParser {
     }
     return (node: node, inheritedType: inheritedType);
   }
+}
+
+/// What one parse collects besides colours: the other token kinds and every
+/// reason a token was skipped.
+class _Sink {
+  final spacings = <SpacingToken>[];
+  final shadows = <ShadowToken>[];
+  final typographies = <TypographyToken>[];
+  final gradients = <GradientToken>[];
+  final borders = <BorderToken>[];
+  final durations = <DurationToken>[];
+  final easings = <EasingToken>[];
+  final opacities = <OpacityToken>[];
+  final issues = <TokenIssue>[];
+
+  void issue(TokenIssueKind kind, String token, String message) =>
+      issues.add(TokenIssue(kind: kind, token: token, message: message));
+
+  void rootToken(String key) => issue(
+    TokenIssueKind.rootToken,
+    key,
+    'Token "$key" sits at the root of the document, outside any category, '
+    'and was skipped.',
+  );
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/args.dart';
@@ -6,7 +7,7 @@ import 'package:figma_tokens_gen/figma_tokens_gen.dart';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
-const _version = '1.3.1';
+const _version = '1.4.0';
 
 Future<void> main(List<String> arguments) async {
   final parser = _buildArgParser();
@@ -42,6 +43,14 @@ Future<void> main(List<String> arguments) async {
   final input = args.option('input')!;
   final output = args.option('output')!;
 
+  final Map<String, String> themes;
+  try {
+    themes = _themesFrom(args.multiOption('theme'));
+  } on FormatException catch (e) {
+    _fail(e.message);
+    return;
+  }
+
   final converter = TokenConverter(emitter: _emitterFrom(args));
 
   Future<void> generate() => _generate(
@@ -51,10 +60,31 @@ Future<void> main(List<String> arguments) async {
     check: check,
     quiet: quiet,
     strict: args.flag('strict'),
+    themes: themes,
+    reportPath: args.option('report'),
   );
 
   await generate();
-  if (watch) await _watch(input, generate, quiet: quiet);
+  if (watch) {
+    await _watch([input, ...themes.values], generate, quiet: quiet);
+  }
+}
+
+/// Parses repeated `--theme name=path` options.
+Map<String, String> _themesFrom(List<String> values) {
+  final themes = <String, String>{};
+  for (final value in values) {
+    final split = value.indexOf('=');
+    if (split < 1 || split == value.length - 1) {
+      throw FormatException('--theme expects name=path, got "$value".');
+    }
+    final name = value.substring(0, split).trim();
+    if (themes.containsKey(name)) {
+      throw FormatException('--theme "$name" is given twice.');
+    }
+    themes[name] = value.substring(split + 1).trim();
+  }
+  return themes;
 }
 
 /// Builds the emitter named by `--emitter`.
@@ -95,14 +125,18 @@ Future<void> _generate(
   required bool check,
   required bool quiet,
   required bool strict,
+  Map<String, String> themes = const {},
+  String? reportPath,
 }) async {
   try {
     final result = await converter.convert(
       inputPath: input,
       outputPath: output,
       checkOnly: check,
+      themePaths: themes,
     );
     _reportWarnings(result.warnings);
+    if (reportPath != null) await _writeReport(result.tokens, reportPath);
     if (result.isStale) {
       _fail(
         '${_shown(result.outputFile)} is out of date. '
@@ -123,6 +157,22 @@ Future<void> _generate(
   }
 }
 
+/// Writes the invalid/unresolved-token report: to stdout for `-`, as JSON for
+/// a `.json` path, as text for any other.
+Future<void> _writeReport(TokenSet tokens, String path) async {
+  final report = TokenReport.of(tokens);
+  if (path == '-') {
+    stdout.write(report.toText());
+    return;
+  }
+  final text = path.toLowerCase().endsWith('.json')
+      ? '${const JsonEncoder.withIndent('  ').convert(report.toJson())}\n'
+      : report.toText();
+  final file = File(path);
+  await file.parent.create(recursive: true);
+  await file.writeAsString(text);
+}
+
 // --- watch mode ------------------------------------------------------------
 
 /// Regenerates whenever a `.json` file under [input] changes, until the
@@ -132,28 +182,46 @@ Future<void> _generate(
 /// saves by replacing the file, which a watch on the file itself does not
 /// survive.
 Future<void> _watch(
-  String input,
+  List<String> inputs,
   Future<void> Function() generate, {
   required bool quiet,
 }) async {
-  final directory = Directory(input).existsSync()
-      ? Directory(input)
-      : File(input).absolute.parent;
-  if (!directory.existsSync()) {
-    _fail('Nothing to watch: "$input" does not exist.');
-    return;
+  final directories = <Directory>[];
+  for (final input in inputs) {
+    final directory = Directory(input).existsSync()
+        ? Directory(input)
+        : File(input).absolute.parent;
+    if (!directory.existsSync()) {
+      _fail('Nothing to watch: "$input" does not exist.');
+      return;
+    }
+    directories.add(directory);
   }
 
   if (!quiet) {
-    stdout.writeln(
-      _dim(stdout, 'Watching ${_shown(directory.path)} — Ctrl-C to stop.'),
-    );
+    final shown = directories.map((d) => _shown(d.path)).join(', ');
+    stdout.writeln(_dim(stdout, 'Watching $shown — Ctrl-C to stop.'));
+  }
+
+  // Several directories (the base tokens and each theme) feed one stream.
+  final events = StreamController<FileSystemEvent>();
+  var open = directories.length;
+  for (final directory in directories) {
+    directory
+        .watch(recursive: true)
+        .listen(
+          events.add,
+          onError: events.addError,
+          onDone: () {
+            if (--open == 0) events.close();
+          },
+        );
   }
 
   await rebuildOn(
-    directory
-        .watch(recursive: true)
-        .where((event) => p.extension(event.path).toLowerCase() == '.json'),
+    events.stream.where(
+      (event) => p.extension(event.path).toLowerCase() == '.json',
+    ),
     () async {
       // A failure that has since been fixed should not outlive its run.
       exitCode = 0;
@@ -230,8 +298,9 @@ ArgParser _buildArgParser() => ArgParser()
     allowedHelp: {
       'colors': 'A class of static const Color members, plus palette maps.',
       'theme-extension':
-          'A ThemeExtension subclass, for colours that travel with\n'
-          'the theme and animate between light and dark.',
+          'A ThemeExtension subclass of colours, spacing, text styles\n'
+          'and shadows that travels with the theme and animates\n'
+          'between light and dark.',
     },
     help: 'What to generate.',
   )
@@ -266,6 +335,21 @@ ArgParser _buildArgParser() => ArgParser()
         'Import the generated file uses for Color. Pass\n'
         '${DartColorsEmitter.legacyMaterialImport} on Flutter below 3.47.',
     valueHelp: 'uri',
+  )
+  ..addMultiOption(
+    'theme',
+    help:
+        'A theme as name=path: files merged over the --input tokens.\n'
+        'Repeat for more themes, e.g. --theme dark=tokens/dark.\n'
+        '(--emitter theme-extension only.)',
+    valueHelp: 'name=path',
+  )
+  ..addOption(
+    'report',
+    help:
+        'Write the invalid and unresolved tokens to a file: JSON for\n'
+        'a .json path, text otherwise, or print the text with "-".',
+    valueHelp: 'path',
   )
   ..addFlag(
     'palettes',
