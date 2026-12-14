@@ -303,12 +303,61 @@ Tokens by `$type` (or `type`) become:
 | `typography` | `TextStyle` | `fontFamily`, `fontSize`, `fontWeight` (`700` or `"bold"`), `lineHeight` (`1.5`, `"150%"`, `"24px"`), `letterSpacing` |
 | `shadow`, `boxShadow` | `List<BoxShadow>` | one layer or a list: `x`/`offsetX`, `y`/`offsetY`, `blur`, `spread`, `color` |
 | `opacity` | `double` | `0.38` or `"38%"`, between 0 and 1; anything else is reported |
+| `gradient`, `linearGradient` | `LinearGradient` | a list of stops, or `{"angle": 90, "stops": [...]}`; see [below](#gradient-border-and-motion-tokens) |
+| `border`, `stroke` | `BorderSide` | `{"color": "#CCC", "width": "2px", "style": "solid"}` |
+| `duration` | `Duration` | `"150ms"`, `"0.5s"` or a bare number of milliseconds |
+| `cubicBezier`, `easing` | `Cubic` | `[0.4, 0, 0.2, 1]` |
 
 Aliases work everywhere, including inside a typography or shadow value
 (`"fontFamily": "{font.family}"`). `copyWith` takes each, and `lerp` uses
 `TextStyle.lerp` and `BoxShadow.lerpList` — a spacing is interpolated as a
 number — so a theme change animates all of them. The `colors` emitter still
 writes colours only; the other kinds are left out of it.
+
+### Gradient, border and motion tokens
+
+```json
+{
+  "gradient": {
+    "$type": "gradient",
+    "hero": { "$value": { "angle": 90, "stops": [
+      { "color": "#FF0000", "position": 0 },
+      { "color": "{color.white}", "position": "100%" }
+    ] } }
+  },
+  "border": { "$type": "border", "thin": { "$value": { "color": "#CCCCCC", "width": "2px" } } },
+  "motion": {
+    "fast":     { "$type": "duration",    "$value": "150ms" },
+    "standard": { "$type": "cubicBezier", "$value": [0.4, 0, 0.2, 1] }
+  }
+}
+```
+
+```dart
+gradientHero: LinearGradient(begin: Alignment(-1.0, 0.0), end: Alignment(1.0, 0.0),
+    colors: <Color>[Color(0xFFFF0000), Color(0xFFFFFFFF)], stops: <double>[0.0, 1.0]),
+borderThin: BorderSide(color: Color(0xFFCCCCCC), width: 2.0),
+motionFast: Duration(milliseconds: 150),
+motionStandard: Cubic(0.4, 0.0, 0.2, 1.0),
+```
+
+- **Gradients.** `angle` is in degrees (`90` or `"90deg"`, default `180`, top to
+  bottom) and sets `begin` and `end`. Each stop has a `color` (an alias works)
+  and an optional `position`, `0.5` or `"50%"`; with no positions the stops are
+  spread evenly, and positions must be given on all stops or none. Fewer than
+  two stops is reported and skipped. `lerp` is `LinearGradient.lerp`.
+- **Borders and strokes.** `color` is required; `width` defaults to `1` and
+  takes the same forms as a spacing; `style` is `solid`, `dashed`, `dotted` or
+  `none`. `none` becomes `BorderStyle.none`; the other three are a solid
+  `BorderSide`, since Flutter has no dashed border side. `lerp` is
+  `BorderSide.lerp`.
+- **Durations.** Negative or unreadable values are reported. `lerp` interpolates
+  the microseconds.
+- **Easings.** Exactly four numbers, `[x1, y1, x2, y2]`, with both x values in
+  0 to 1 (an alias works in a coordinate). `lerp` switches at `t = 0.5`, since
+  a curve has nothing to interpolate.
+
+As above, `copyWith` takes each, and the `colors` emitter leaves them out.
 
 ## Themes
 

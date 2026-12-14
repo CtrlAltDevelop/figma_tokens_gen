@@ -14,6 +14,14 @@
 - **Opacity tokens.** `opacity` tokens (`0.38` or `"38%"`) become `double`
   fields in the `theme-extension` output, interpolated by `lerp`. Out-of-range
   values are reported. `TokenSet` gains `opacities`.
+- **Gradient, border, duration and easing tokens.** In the `theme-extension`
+  output, `gradient` tokens become `LinearGradient` fields (stops with optional
+  positions, an `angle`), `border` and `stroke` tokens `BorderSide`, `duration`
+  tokens `Duration` (`"150ms"`, `"0.5s"`, bare milliseconds) and `cubicBezier`
+  or `easing` tokens `Cubic`. `copyWith` and `lerp` cover them; an easing
+  switches at `t = 0.5`. A gradient with fewer than two stops, a border without
+  a colour, an unreadable duration and an easing x outside 0 to 1 are reported.
+  `TokenSet` gains `gradients`, `borders`, `durations` and `easings`.
 - **Themes.** `--theme name=path` (repeatable) merges a directory of overrides
   over `--input` and resolves aliases against the result, then emits a const
   instance per theme — `AppColorsTheme.dark` — beside `figma`. Library:
