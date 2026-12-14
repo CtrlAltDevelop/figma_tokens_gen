@@ -136,6 +136,7 @@ class ThemeExtensionEmitter implements TokenEmitter {
       tokens.gradients,
       _FieldKind.gradient,
     );
+    _addOthers(groups, taken, 'borders', tokens.borders, _FieldKind.border);
     return groups;
   }
 
@@ -188,6 +189,7 @@ class ThemeExtensionEmitter implements TokenEmitter {
     TypographyToken() => token.name,
     ShadowToken() => token.name,
     GradientToken() => token.name,
+    BorderToken() => token.name,
     _ => throw ArgumentError.value(token, 'token'),
   };
 
@@ -197,6 +199,7 @@ class ThemeExtensionEmitter implements TokenEmitter {
     TypographyToken() => _textStyle(token),
     ShadowToken() => _shadow(token),
     GradientToken() => _gradient(token),
+    BorderToken() => _border(token),
     _ => throw ArgumentError.value(token, 'token'),
   };
 
@@ -227,6 +230,10 @@ class ThemeExtensionEmitter implements TokenEmitter {
         'stops: <double>[${t.stops.map((s) => s.position).join(', ')}])';
   }
 
+  static String _border(BorderToken t) =>
+      'BorderSide(color: Color(0x${t.argb.toRadixString(16).toUpperCase().padLeft(8, '0')}), '
+      'width: ${t.width}${t.isVisible ? '' : ', style: BorderStyle.none'})';
+
   /// Four decimals, and never `-0.0`.
   static double _round(double v) => (v * 10000).round() / 10000 + 0.0;
 
@@ -250,6 +257,7 @@ class ThemeExtensionEmitter implements TokenEmitter {
     for (final t in tokens.typographies) 'typography:${t.name}': _literal(t),
     for (final t in tokens.shadows) 'shadow:${t.name}': _literal(t),
     for (final t in tokens.gradients) 'gradient:${t.name}': _literal(t),
+    for (final t in tokens.borders) 'border:${t.name}': _literal(t),
   };
 
   void _writeClass(
@@ -369,7 +377,8 @@ enum _FieldKind {
   spacing('double'),
   typography('TextStyle'),
   shadow('List<BoxShadow>'),
-  gradient('LinearGradient');
+  gradient('LinearGradient'),
+  border('BorderSide');
 
   const _FieldKind(this.dartType);
 
@@ -382,6 +391,7 @@ enum _FieldKind {
     typography => 'TextStyle.lerp($n, other.$n, t)!',
     shadow => 'BoxShadow.lerpList($n, other.$n, t)!',
     gradient => 'LinearGradient.lerp($n, other.$n, t)!',
+    border => 'BorderSide.lerp($n, other.$n, t)',
   };
 }
 

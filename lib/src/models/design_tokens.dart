@@ -164,6 +164,36 @@ class GradientToken {
   int get hashCode => Object.hash(name, angle, Object.hashAll(stops));
 }
 
+/// A border or stroke: one [BorderSide].
+@immutable
+class BorderToken {
+  const BorderToken({
+    required this.name,
+    required this.argb,
+    this.width = 1,
+    this.isVisible = true,
+  });
+
+  final String name;
+  final int argb;
+  final double width;
+
+  /// `false` for a style of `none`; any other style is drawn solid, the only
+  /// one `BorderSide` has besides none.
+  final bool isVisible;
+
+  @override
+  bool operator ==(Object other) =>
+      other is BorderToken &&
+      other.name == name &&
+      other.argb == argb &&
+      other.width == width &&
+      other.isVisible == isVisible;
+
+  @override
+  int get hashCode => Object.hash(name, argb, width, isVisible);
+}
+
 /// Why a token did not make it into the generated file.
 enum TokenIssueKind {
   /// An alias names a token that does not exist.

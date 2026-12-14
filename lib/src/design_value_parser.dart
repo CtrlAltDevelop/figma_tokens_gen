@@ -162,6 +162,38 @@ abstract final class DesignValueParser {
     );
   }
 
+  static const Set<String> _borderStyles = {
+    'solid',
+    'dashed',
+    'dotted',
+    'none',
+  };
+
+  /// A border value: a map with a `color`, and an optional `width` (default
+  /// 1) and `style` (`solid`, `dashed`, `dotted` or `none`). `null` when the
+  /// colour is missing or any part is unreadable.
+  static BorderToken? border(
+    Object? raw,
+    String name,
+    Object? Function(Object?) deref,
+  ) {
+    if (raw is! Map<String, Object?>) return null;
+    final color = ColorValueParser.parse(deref(raw['color']));
+    final width = raw['width'] == null ? 1.0 : dimension(deref(raw['width']));
+    final style = raw['style'] == null
+        ? 'solid'
+        : '${deref(raw['style'])}'.trim().toLowerCase();
+    if (color == null || width == null || !_borderStyles.contains(style)) {
+      return null;
+    }
+    return BorderToken(
+      name: name,
+      argb: color,
+      width: width,
+      isVisible: style != 'none',
+    );
+  }
+
   /// `0.5`, `"0.5"` or `"50%"` as 0.5; `null` when absent or unreadable.
   static double? _position(Object? raw) {
     if (raw is num) return raw.toDouble();

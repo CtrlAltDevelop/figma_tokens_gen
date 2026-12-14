@@ -61,6 +61,7 @@ class TokenSet {
     this.shadows = const [],
     this.typographies = const [],
     this.gradients = const [],
+    this.borders = const [],
     this.themes = const {},
     this.issues = const [],
   });
@@ -89,6 +90,9 @@ class TokenSet {
   /// Linear gradients (`$type` gradient).
   final List<GradientToken> gradients;
 
+  /// Borders and strokes (`$type` border or stroke).
+  final List<BorderToken> borders;
+
   /// Variants of this set by theme name — `dark` — each a complete set
   /// resolved with that theme's overrides. This set is the default theme.
   final Map<String, TokenSet> themes;
@@ -106,14 +110,16 @@ class TokenSet {
       spacings.length +
       shadows.length +
       typographies.length +
-      gradients.length;
+      gradients.length +
+      borders.length;
 
   bool get isEmpty =>
       categories.every((category) => category.isEmpty) &&
       spacings.isEmpty &&
       shadows.isEmpty &&
       typographies.isEmpty &&
-      gradients.isEmpty;
+      gradients.isEmpty &&
+      borders.isEmpty;
 
   /// A copy of this set carrying [themes].
   TokenSet withThemes(Map<String, TokenSet> themes) => TokenSet(
@@ -123,6 +129,7 @@ class TokenSet {
     shadows: shadows,
     typographies: typographies,
     gradients: gradients,
+    borders: borders,
     themes: themes,
     issues: issues,
   );
