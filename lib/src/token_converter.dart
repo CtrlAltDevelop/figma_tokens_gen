@@ -14,6 +14,7 @@ class ConversionResult {
     required this.outputFile,
     required this.tokens,
     this.isStale = false,
+    this.reparsedFiles = 0,
   });
 
   /// Paths of the token files that were read, in the order they were read.
@@ -27,6 +28,11 @@ class ConversionResult {
   /// Only ever `true` after a check-only run: the file on disk does not match
   /// what the tokens would generate, or does not exist.
   final bool isStale;
+
+  /// How many token files were read and decoded for this run. A converter
+  /// keeps what it decoded, so a repeated run — `--watch` — rereads only the
+  /// files that changed; the rest are reused.
+  final int reparsedFiles;
 
   int get colorCount => tokens.colorCount;
   int get categoryCount => tokens.categories.length;
@@ -50,17 +56,36 @@ class ConversionException implements Exception {
 /// This is the only class in the package that touches the filesystem; parsing
 /// and emitting stay pure so they can be tested and reused independently.
 class TokenConverter {
-  TokenConverter({TokenParser? parser, TokenEmitter? emitter})
-    : _parser = parser ?? const TokenParser(),
-      _emitter = emitter ?? const DartColorsEmitter();
+  /// With [incremental] (the default) the converter remembers each file it
+  /// has decoded and skips the ones whose size and modification time have not
+  /// changed. Pass `false` to read everything on every call.
+  TokenConverter({
+    TokenParser? parser,
+    TokenEmitter? emitter,
+    this.incremental = true,
+  }) : _parser = parser ?? const TokenParser(),
+       _emitter = emitter ?? const DartColorsEmitter();
 
   final TokenParser _parser;
   final TokenEmitter _emitter;
+  final bool incremental;
+
+  final Map<String, _CachedFile> _cache = {};
+
+  /// A file modified within this long of being read is read again next time:
+  /// two saves inside one timestamp tick are indistinguishable by size and
+  /// modification time alone.
+  static const Duration _trustAfter = Duration(seconds: 2);
 
   /// Converts every `.json` file under [inputPath] into a single generated
   /// file inside [outputPath].
   ///
   /// [inputPath] may be a directory (searched recursively) or a single file.
+  ///
+  /// [themePaths] maps a theme name to a directory or file of overrides. Each
+  /// theme is the files under [inputPath] with that theme's files merged over
+  /// them, so it need only state what differs; the generated file gets an
+  /// instance per theme (see [ThemeExtensionEmitter]).
   ///
   /// With [checkOnly] nothing is written; [ConversionResult.isStale] says
   /// whether the file on disk is out of date. Whitespace and commas are
@@ -70,24 +95,33 @@ class TokenConverter {
     required String inputPath,
     required String outputPath,
     bool checkOnly = false,
+    Map<String, String> themePaths = const {},
   }) async {
     final files = _collectInputFiles(inputPath);
     if (files.isEmpty) {
       throw ConversionException('No .json token files found in "$inputPath".');
     }
+    final themeFiles = {
+      for (final entry in themePaths.entries)
+        entry.key: _collectThemeFiles(entry.key, entry.value),
+    };
 
-    // Read together rather than one after another: a token export is many
-    // small files, and the run is dominated by waiting on them.
-    final sources = await Future.wait(files.map((f) => f.readAsString()));
-
+    final reparsed = <String>{};
     // Decoded first and interpreted together, so an alias in one file can
     // point at a token defined in another.
-    final documents = [
-      for (var i = 0; i < files.length; i++)
-        _parser.documentOf(sources[i], source: files[i].path),
-    ];
+    final base = await _documentsOf(files, reparsed);
+    final themes = {
+      for (final entry in themeFiles.entries)
+        entry.key: await _documentsOf(entry.value, reparsed),
+    };
+    _forgetUnused({
+      ...files.map((f) => f.path),
+      ...themeFiles.values.expand((list) => list.map((f) => f.path)),
+    });
 
-    final tokens = _parser.parseDocuments(documents);
+    final tokens = themes.isEmpty
+        ? _parser.parseDocuments(base)
+        : _parser.parseThemes(base, themes);
     if (tokens.isEmpty) {
       throw ConversionException(
         'Parsed ${files.length} file(s) but found no colour tokens. '
@@ -117,7 +151,52 @@ class TokenConverter {
       outputFile: outputFile.path,
       tokens: tokens,
       isStale: stale,
+      reparsedFiles: reparsed.length,
     );
+  }
+
+  /// The decoded document of each of [files], in order. A file already
+  /// decoded and untouched since is taken from the cache; the others are read
+  /// together rather than one after another — a token export is many small
+  /// files, and the run is dominated by waiting on them.
+  Future<List<Map<String, Object?>>> _documentsOf(
+    List<File> files,
+    Set<String> reparsed,
+  ) {
+    return Future.wait(
+      files.map((file) async {
+        final stat = file.statSync();
+        final cached = incremental ? _cache[file.path] : null;
+        if (cached != null && cached.isCurrent(stat)) return cached.document;
+
+        final source = await file.readAsString();
+        final document = _parser.documentOf(source, source: file.path);
+        reparsed.add(file.path);
+        if (incremental) {
+          _cache[file.path] = _CachedFile(
+            document,
+            stat.modified,
+            stat.size,
+            DateTime.now(),
+          );
+        }
+        return document;
+      }),
+    );
+  }
+
+  void _forgetUnused(Set<String> inUse) =>
+      _cache.removeWhere((path, _) => !inUse.contains(path));
+
+  List<File> _collectThemeFiles(String theme, String path) {
+    if (!File(path).existsSync() && !Directory(path).existsSync()) {
+      throw ConversionException('Theme "$theme": path not found: "$path".');
+    }
+    final files = _collectInputFiles(path);
+    if (files.isEmpty) {
+      throw ConversionException('Theme "$theme": no .json files in "$path".');
+    }
+    return files;
   }
 
   /// [source] without what a formatter may change: whitespace and commas.
@@ -154,4 +233,19 @@ class TokenConverter {
   /// not fail the run. A file named on its own as the input is still read.
   bool _isMetadata(File file) =>
       _parser.ignoredKeys.contains(p.basenameWithoutExtension(file.path));
+}
+
+/// A decoded token file and the facts that say it is still current.
+class _CachedFile {
+  const _CachedFile(this.document, this.modified, this.size, this.readAt);
+
+  final Map<String, Object?> document;
+  final DateTime modified;
+  final int size;
+  final DateTime readAt;
+
+  bool isCurrent(FileStat stat) =>
+      stat.modified == modified &&
+      stat.size == size &&
+      modified.isBefore(readAt.subtract(TokenConverter._trustAfter));
 }
