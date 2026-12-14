@@ -254,6 +254,8 @@ class TokenParser {
       typographies: sink.typographies,
       gradients: sink.gradients,
       borders: sink.borders,
+      durations: sink.durations,
+      easings: sink.easings,
       issues: sink.issues,
     );
   }
@@ -419,6 +421,7 @@ class TokenParser {
     'radius',
   };
   static const Set<String> _shadowTypes = {'shadow', 'boxshadow'};
+  static const Set<String> _easingTypes = {'cubicbezier', 'easing'};
   static const Set<String> _borderTypes = {'border', 'stroke'};
   static const Set<String> _gradientTypes = {'gradient', 'lineargradient'};
 
@@ -447,10 +450,18 @@ class TokenParser {
     final isShadow = _shadowTypes.contains(kind);
     final isGradient = _gradientTypes.contains(kind);
     final isBorder = _borderTypes.contains(kind);
+    final isDuration = kind == 'duration';
+    final isEasing = _easingTypes.contains(kind);
     final isTypography = kind == 'typography';
-    if (!isSpacing && !isShadow && !isTypography && !isGradient && !isBorder) {
-      return false;
-    }
+    final known =
+        isSpacing ||
+        isShadow ||
+        isTypography ||
+        isGradient ||
+        isBorder ||
+        isDuration ||
+        isEasing;
+    if (!known) return false;
 
     final found = _follow(
       entry,
@@ -473,6 +484,20 @@ class TokenParser {
       final value = DesignValueParser.dimension(found.raw);
       if (value != null) {
         sink.spacings.add(SpacingToken(name: label, value: value));
+        return true;
+      }
+    } else if (isDuration) {
+      final micros = DesignValueParser.duration(found.raw);
+      if (micros != null) {
+        sink.durations.add(DurationToken(name: label, microseconds: micros));
+        return true;
+      }
+    } else if (isEasing) {
+      final p = DesignValueParser.easing(found.raw, deref);
+      if (p != null) {
+        sink.easings.add(
+          EasingToken(name: label, x1: p[0], y1: p[1], x2: p[2], y2: p[3]),
+        );
         return true;
       }
     } else if (isBorder) {
@@ -682,6 +707,8 @@ class _Sink {
   final typographies = <TypographyToken>[];
   final gradients = <GradientToken>[];
   final borders = <BorderToken>[];
+  final durations = <DurationToken>[];
+  final easings = <EasingToken>[];
   final issues = <TokenIssue>[];
 
   void issue(TokenIssueKind kind, String token, String message) =>

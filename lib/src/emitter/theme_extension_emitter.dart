@@ -137,6 +137,14 @@ class ThemeExtensionEmitter implements TokenEmitter {
       _FieldKind.gradient,
     );
     _addOthers(groups, taken, 'borders', tokens.borders, _FieldKind.border);
+    _addOthers(
+      groups,
+      taken,
+      'durations',
+      tokens.durations,
+      _FieldKind.duration,
+    );
+    _addOthers(groups, taken, 'easings', tokens.easings, _FieldKind.easing);
     return groups;
   }
 
@@ -190,6 +198,8 @@ class ThemeExtensionEmitter implements TokenEmitter {
     ShadowToken() => token.name,
     GradientToken() => token.name,
     BorderToken() => token.name,
+    DurationToken() => token.name,
+    EasingToken() => token.name,
     _ => throw ArgumentError.value(token, 'token'),
   };
 
@@ -200,6 +210,9 @@ class ThemeExtensionEmitter implements TokenEmitter {
     ShadowToken() => _shadow(token),
     GradientToken() => _gradient(token),
     BorderToken() => _border(token),
+    DurationToken() => _duration(token),
+    EasingToken() =>
+      'Cubic(${token.x1}, ${token.y1}, ${token.x2}, ${token.y2})',
     _ => throw ArgumentError.value(token, 'token'),
   };
 
@@ -230,6 +243,10 @@ class ThemeExtensionEmitter implements TokenEmitter {
         'stops: <double>[${t.stops.map((s) => s.position).join(', ')}])';
   }
 
+  static String _duration(DurationToken t) => t.microseconds % 1000 == 0
+      ? 'Duration(milliseconds: ${t.microseconds ~/ 1000})'
+      : 'Duration(microseconds: ${t.microseconds})';
+
   static String _border(BorderToken t) =>
       'BorderSide(color: Color(0x${t.argb.toRadixString(16).toUpperCase().padLeft(8, '0')}), '
       'width: ${t.width}${t.isVisible ? '' : ', style: BorderStyle.none'})';
@@ -258,6 +275,8 @@ class ThemeExtensionEmitter implements TokenEmitter {
     for (final t in tokens.shadows) 'shadow:${t.name}': _literal(t),
     for (final t in tokens.gradients) 'gradient:${t.name}': _literal(t),
     for (final t in tokens.borders) 'border:${t.name}': _literal(t),
+    for (final t in tokens.durations) 'duration:${t.name}': _literal(t),
+    for (final t in tokens.easings) 'easing:${t.name}': _literal(t),
   };
 
   void _writeClass(
@@ -378,7 +397,9 @@ enum _FieldKind {
   typography('TextStyle'),
   shadow('List<BoxShadow>'),
   gradient('LinearGradient'),
-  border('BorderSide');
+  border('BorderSide'),
+  duration('Duration'),
+  easing('Cubic');
 
   const _FieldKind(this.dartType);
 
@@ -392,6 +413,11 @@ enum _FieldKind {
     shadow => 'BoxShadow.lerpList($n, other.$n, t)!',
     gradient => 'LinearGradient.lerp($n, other.$n, t)!',
     border => 'BorderSide.lerp($n, other.$n, t)',
+    duration =>
+      'Duration(microseconds: ($n.inMicroseconds + '
+          '(other.$n - $n).inMicroseconds * t).round())',
+    // A curve has no meaningful in-between; switch at the halfway point.
+    easing => 't < 0.5 ? $n : other.$n',
   };
 }
 

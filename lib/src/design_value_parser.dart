@@ -162,6 +162,35 @@ abstract final class DesignValueParser {
     );
   }
 
+  static final RegExp _time = RegExp(
+    r'^(-?(?:\d+\.?\d*|\.\d+))\s*(ms|s)?$',
+    caseSensitive: false,
+  );
+
+  /// A duration in microseconds: `"150ms"`, `"0.5s"`, or a bare number of
+  /// milliseconds. `null` if unreadable or negative.
+  static int? duration(Object? raw) {
+    final match = raw is num
+        ? _time.firstMatch('$raw')
+        : (raw is String ? _time.firstMatch(raw.trim()) : null);
+    if (match == null) return null;
+    final number = double.parse(match.group(1)!);
+    if (number < 0) return null;
+    final seconds = match.group(2)?.toLowerCase() == 's';
+    return (number * (seconds ? 1000000 : 1000)).round();
+  }
+
+  /// A cubic Bezier: four numbers, `[x1, y1, x2, y2]`, with both x in 0..1.
+  /// [deref] resolves an alias found in a coordinate.
+  static List<double>? easing(Object? raw, Object? Function(Object?) deref) {
+    if (raw is! List || raw.length != 4) return null;
+    final points = [for (final v in raw) deref(v)];
+    if (points.any((v) => v is! num)) return null;
+    final n = [for (final v in points) (v as num).toDouble()];
+    if (n[0] < 0 || n[0] > 1 || n[2] < 0 || n[2] > 1) return null;
+    return n;
+  }
+
   static const Set<String> _borderStyles = {
     'solid',
     'dashed',

@@ -194,6 +194,55 @@ class BorderToken {
   int get hashCode => Object.hash(name, argb, width, isVisible);
 }
 
+/// A duration, kept in whole microseconds.
+@immutable
+class DurationToken {
+  const DurationToken({required this.name, required this.microseconds});
+
+  final String name;
+  final int microseconds;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DurationToken &&
+      other.name == name &&
+      other.microseconds == microseconds;
+
+  @override
+  int get hashCode => Object.hash(name, microseconds);
+}
+
+/// An easing curve: a cubic Bezier through (0,0) and (1,1) with control
+/// points (x1, y1) and (x2, y2).
+@immutable
+class EasingToken {
+  const EasingToken({
+    required this.name,
+    required this.x1,
+    required this.y1,
+    required this.x2,
+    required this.y2,
+  });
+
+  final String name;
+  final double x1;
+  final double y1;
+  final double x2;
+  final double y2;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EasingToken &&
+      other.name == name &&
+      other.x1 == x1 &&
+      other.y1 == y1 &&
+      other.x2 == x2 &&
+      other.y2 == y2;
+
+  @override
+  int get hashCode => Object.hash(name, x1, y1, x2, y2);
+}
+
 /// Why a token did not make it into the generated file.
 enum TokenIssueKind {
   /// An alias names a token that does not exist.
