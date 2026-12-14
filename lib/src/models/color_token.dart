@@ -1,5 +1,7 @@
 import 'package:meta/meta.dart';
 
+import 'design_tokens.dart';
+
 /// A single design token resolved to a concrete ARGB colour.
 @immutable
 class ColorToken {
@@ -52,7 +54,15 @@ class TokenCategory {
 /// The complete result of parsing one or more Figma token files.
 @immutable
 class TokenSet {
-  const TokenSet(this.categories, {this.warnings = const []});
+  const TokenSet(
+    this.categories, {
+    this.warnings = const [],
+    this.spacings = const [],
+    this.shadows = const [],
+    this.typographies = const [],
+    this.themes = const {},
+    this.issues = const [],
+  });
 
   final List<TokenCategory> categories;
 
@@ -65,9 +75,45 @@ class TokenSet {
   /// them into a non-zero exit for CI.
   final List<String> warnings;
 
+  /// Spacing, sizing and radius tokens (`$type` dimension, spacing, sizing,
+  /// borderRadius).
+  final List<SpacingToken> spacings;
+
+  /// Shadow tokens (`$type` shadow or boxShadow).
+  final List<ShadowToken> shadows;
+
+  /// Text styles (`$type` typography).
+  final List<TypographyToken> typographies;
+
+  /// Variants of this set by theme name — `dark` — each a complete set
+  /// resolved with that theme's overrides. This set is the default theme.
+  final Map<String, TokenSet> themes;
+
+  /// The same notes as [warnings], with the token and the reason as data.
+  final List<TokenIssue> issues;
+
   /// Total number of colour tokens across every category.
   int get colorCount =>
       categories.fold(0, (sum, category) => sum + category.tokens.length);
 
-  bool get isEmpty => categories.every((category) => category.isEmpty);
+  /// Colours, spacings, shadows and text styles together.
+  int get tokenCount =>
+      colorCount + spacings.length + shadows.length + typographies.length;
+
+  bool get isEmpty =>
+      categories.every((category) => category.isEmpty) &&
+      spacings.isEmpty &&
+      shadows.isEmpty &&
+      typographies.isEmpty;
+
+  /// A copy of this set carrying [themes].
+  TokenSet withThemes(Map<String, TokenSet> themes) => TokenSet(
+    categories,
+    warnings: warnings,
+    spacings: spacings,
+    shadows: shadows,
+    typographies: typographies,
+    themes: themes,
+    issues: issues,
+  );
 }

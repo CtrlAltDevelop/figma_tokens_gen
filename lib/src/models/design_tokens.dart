@@ -1,0 +1,167 @@
+import 'package:meta/meta.dart';
+
+/// A spacing, sizing or radius token: one number of logical pixels.
+@immutable
+class SpacingToken {
+  const SpacingToken({required this.name, required this.value});
+
+  /// The path as authored, category included: `space/4`.
+  final String name;
+  final double value;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SpacingToken && other.name == name && other.value == value;
+
+  @override
+  int get hashCode => Object.hash(name, value);
+
+  @override
+  String toString() => 'SpacingToken($name, $value)';
+}
+
+/// One layer of a [ShadowToken].
+@immutable
+class ShadowLayer {
+  const ShadowLayer({
+    required this.argb,
+    this.dx = 0,
+    this.dy = 0,
+    this.blur = 0,
+    this.spread = 0,
+  });
+
+  final int argb;
+  final double dx;
+  final double dy;
+  final double blur;
+  final double spread;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ShadowLayer &&
+      other.argb == argb &&
+      other.dx == dx &&
+      other.dy == dy &&
+      other.blur == blur &&
+      other.spread == spread;
+
+  @override
+  int get hashCode => Object.hash(argb, dx, dy, blur, spread);
+}
+
+/// A drop shadow, possibly of several layers.
+@immutable
+class ShadowToken {
+  const ShadowToken({required this.name, required this.layers});
+
+  final String name;
+  final List<ShadowLayer> layers;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ShadowToken &&
+      other.name == name &&
+      other.layers.length == layers.length &&
+      [
+        for (var i = 0; i < layers.length; i++) layers[i] == other.layers[i],
+      ].every((same) => same);
+
+  @override
+  int get hashCode => Object.hash(name, Object.hashAll(layers));
+}
+
+/// A text style. Every part is optional: a style exported with only a size
+/// and a weight is still a style.
+@immutable
+class TypographyToken {
+  const TypographyToken({
+    required this.name,
+    this.fontFamily,
+    this.fontSize,
+    this.fontWeight,
+    this.lineHeight,
+    this.letterSpacing,
+  });
+
+  final String name;
+  final String? fontFamily;
+  final double? fontSize;
+
+  /// A CSS weight, 100 to 900.
+  final int? fontWeight;
+
+  /// A multiple of the font size, which is what `TextStyle.height` takes.
+  final double? lineHeight;
+  final double? letterSpacing;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TypographyToken &&
+      other.name == name &&
+      other.fontFamily == fontFamily &&
+      other.fontSize == fontSize &&
+      other.fontWeight == fontWeight &&
+      other.lineHeight == lineHeight &&
+      other.letterSpacing == letterSpacing;
+
+  @override
+  int get hashCode => Object.hash(
+    name,
+    fontFamily,
+    fontSize,
+    fontWeight,
+    lineHeight,
+    letterSpacing,
+  );
+}
+
+/// Why a token did not make it into the generated file.
+enum TokenIssueKind {
+  /// An alias names a token that does not exist.
+  unresolvedReference,
+
+  /// An alias chain that leads back to itself.
+  aliasCycle,
+
+  /// An alias chain longer than the parser follows.
+  aliasTooDeep,
+
+  /// An alias names a group, not a single token.
+  referenceToGroup,
+
+  /// A value that could not be read as the type the token declares.
+  invalidValue,
+
+  /// A token at the document root, outside any category.
+  rootToken,
+}
+
+/// One token that was skipped, and why.
+@immutable
+class TokenIssue {
+  const TokenIssue({
+    required this.kind,
+    required this.token,
+    required this.message,
+    this.theme,
+  });
+
+  final TokenIssueKind kind;
+
+  /// The theme the issue was found in, or `null` for the default theme.
+  final String? theme;
+
+  /// The token's path as authored, `category/name`.
+  final String token;
+
+  /// The sentence the CLI prints, also kept in `TokenSet.warnings`.
+  final String message;
+
+  /// This issue, attributed to [theme].
+  TokenIssue inTheme(String theme) =>
+      TokenIssue(kind: kind, token: token, message: message, theme: theme);
+
+  @override
+  String toString() => message;
+}
