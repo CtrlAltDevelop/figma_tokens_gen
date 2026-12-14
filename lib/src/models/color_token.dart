@@ -64,6 +64,7 @@ class TokenSet {
     this.borders = const [],
     this.durations = const [],
     this.easings = const [],
+    this.opacities = const [],
     this.themes = const {},
     this.issues = const [],
   });
@@ -101,6 +102,9 @@ class TokenSet {
   /// Easing curves (`$type` cubicBezier or easing).
   final List<EasingToken> easings;
 
+  /// Opacities (`$type` opacity).
+  final List<OpacityToken> opacities;
+
   /// Variants of this set by theme name — `dark` — each a complete set
   /// resolved with that theme's overrides. This set is the default theme.
   final Map<String, TokenSet> themes;
@@ -121,7 +125,8 @@ class TokenSet {
       gradients.length +
       borders.length +
       durations.length +
-      easings.length;
+      easings.length +
+      opacities.length;
 
   bool get isEmpty =>
       categories.every((category) => category.isEmpty) &&
@@ -131,7 +136,8 @@ class TokenSet {
       gradients.isEmpty &&
       borders.isEmpty &&
       durations.isEmpty &&
-      easings.isEmpty;
+      easings.isEmpty &&
+      opacities.isEmpty;
 
   /// A copy of this set carrying [themes].
   TokenSet withThemes(Map<String, TokenSet> themes) => TokenSet(
@@ -144,6 +150,7 @@ class TokenSet {
     borders: borders,
     durations: durations,
     easings: easings,
+    opacities: opacities,
     themes: themes,
     issues: issues,
   );

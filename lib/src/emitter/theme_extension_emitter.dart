@@ -145,6 +145,13 @@ class ThemeExtensionEmitter implements TokenEmitter {
       _FieldKind.duration,
     );
     _addOthers(groups, taken, 'easings', tokens.easings, _FieldKind.easing);
+    _addOthers(
+      groups,
+      taken,
+      'opacities',
+      tokens.opacities,
+      _FieldKind.opacity,
+    );
     return groups;
   }
 
@@ -200,6 +207,7 @@ class ThemeExtensionEmitter implements TokenEmitter {
     BorderToken() => token.name,
     DurationToken() => token.name,
     EasingToken() => token.name,
+    OpacityToken() => token.name,
     _ => throw ArgumentError.value(token, 'token'),
   };
 
@@ -213,6 +221,7 @@ class ThemeExtensionEmitter implements TokenEmitter {
     DurationToken() => _duration(token),
     EasingToken() =>
       'Cubic(${token.x1}, ${token.y1}, ${token.x2}, ${token.y2})',
+    OpacityToken() => '${token.value}',
     _ => throw ArgumentError.value(token, 'token'),
   };
 
@@ -277,6 +286,7 @@ class ThemeExtensionEmitter implements TokenEmitter {
     for (final t in tokens.borders) 'border:${t.name}': _literal(t),
     for (final t in tokens.durations) 'duration:${t.name}': _literal(t),
     for (final t in tokens.easings) 'easing:${t.name}': _literal(t),
+    for (final t in tokens.opacities) 'opacity:${t.name}': _literal(t),
   };
 
   void _writeClass(
@@ -399,7 +409,8 @@ enum _FieldKind {
   gradient('LinearGradient'),
   border('BorderSide'),
   duration('Duration'),
-  easing('Cubic');
+  easing('Cubic'),
+  opacity('double');
 
   const _FieldKind(this.dartType);
 
@@ -418,6 +429,7 @@ enum _FieldKind {
           '(other.$n - $n).inMicroseconds * t).round())',
     // A curve has no meaningful in-between; switch at the halfway point.
     easing => 't < 0.5 ? $n : other.$n',
+    opacity => '$n + (other.$n - $n) * t',
   };
 }
 

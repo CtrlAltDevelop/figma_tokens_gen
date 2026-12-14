@@ -243,6 +243,22 @@ class EasingToken {
   int get hashCode => Object.hash(name, x1, y1, x2, y2);
 }
 
+/// An opacity, 0 (transparent) to 1 (opaque).
+@immutable
+class OpacityToken {
+  const OpacityToken({required this.name, required this.value});
+
+  final String name;
+  final double value;
+
+  @override
+  bool operator ==(Object other) =>
+      other is OpacityToken && other.name == name && other.value == value;
+
+  @override
+  int get hashCode => Object.hash(name, value);
+}
+
 /// Why a token did not make it into the generated file.
 enum TokenIssueKind {
   /// An alias names a token that does not exist.

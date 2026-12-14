@@ -256,6 +256,7 @@ class TokenParser {
       borders: sink.borders,
       durations: sink.durations,
       easings: sink.easings,
+      opacities: sink.opacities,
       issues: sink.issues,
     );
   }
@@ -451,6 +452,7 @@ class TokenParser {
     final isGradient = _gradientTypes.contains(kind);
     final isBorder = _borderTypes.contains(kind);
     final isDuration = kind == 'duration';
+    final isOpacity = kind == 'opacity';
     final isEasing = _easingTypes.contains(kind);
     final isTypography = kind == 'typography';
     final known =
@@ -460,7 +462,8 @@ class TokenParser {
         isGradient ||
         isBorder ||
         isDuration ||
-        isEasing;
+        isEasing ||
+        isOpacity;
     if (!known) return false;
 
     final found = _follow(
@@ -484,6 +487,12 @@ class TokenParser {
       final value = DesignValueParser.dimension(found.raw);
       if (value != null) {
         sink.spacings.add(SpacingToken(name: label, value: value));
+        return true;
+      }
+    } else if (isOpacity) {
+      final value = DesignValueParser.opacity(found.raw);
+      if (value != null) {
+        sink.opacities.add(OpacityToken(name: label, value: value));
         return true;
       }
     } else if (isDuration) {
@@ -709,6 +718,7 @@ class _Sink {
   final borders = <BorderToken>[];
   final durations = <DurationToken>[];
   final easings = <EasingToken>[];
+  final opacities = <OpacityToken>[];
   final issues = <TokenIssue>[];
 
   void issue(TokenIssueKind kind, String token, String message) =>

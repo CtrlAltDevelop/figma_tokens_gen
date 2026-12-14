@@ -191,6 +191,26 @@ abstract final class DesignValueParser {
     return n;
   }
 
+  /// An opacity: a number 0 to 1, or a percentage (`"38%"`) 0 to 100.
+  /// `null` if unreadable or out of range.
+  static double? opacity(Object? raw) {
+    final double? value;
+    if (raw is num) {
+      value = raw.toDouble();
+    } else if (raw is String && raw.trim().endsWith('%')) {
+      final text = raw.trim();
+      final percent = double.tryParse(text.substring(0, text.length - 1));
+      value = percent == null ? null : percent / 100;
+    } else if (raw is String) {
+      value = double.tryParse(raw.trim());
+    } else {
+      return null;
+    }
+    if (value == null || value < 0 || value > 1) return null;
+    // Percentages divide into binary noise: 8 / 100 is not 0.08 exactly.
+    return double.parse(value.toStringAsFixed(6));
+  }
+
   static const Set<String> _borderStyles = {
     'solid',
     'dashed',
