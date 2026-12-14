@@ -1,5 +1,8 @@
 # figma_tokens_gen
 
+**▶ [Live playground](https://ctrlaltdevelop.github.io/figma_tokens_gen/)** — paste your own export and see the swatches and
+the Dart file it generates, without installing anything.
+
 [![pub package](https://img.shields.io/pub/v/figma_tokens_gen.svg)](https://pub.dev/packages/figma_tokens_gen)
 [![pub points](https://img.shields.io/pub/points/figma_tokens_gen)](https://pub.dev/packages/figma_tokens_gen/score)
 [![CI](https://github.com/CtrlAltDevelop/figma_tokens_gen/actions/workflows/ci.yml/badge.svg)](https://github.com/CtrlAltDevelop/figma_tokens_gen/actions/workflows/ci.yml)
@@ -23,10 +26,6 @@ Container(color: AppColors.primaryMain);
 
 Or generate a `ThemeExtension` instead, when the palette has to change between
 light and dark — see [ThemeExtension output](#themeextension-output).
-
-Paste your own export into the
-**[live playground](https://ctrlaltdevelop.github.io/figma_tokens_gen/)** to
-see the swatches and the Dart file it generates, without installing anything.
 
 ## Requirements
 
