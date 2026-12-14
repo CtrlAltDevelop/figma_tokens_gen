@@ -302,6 +302,7 @@ Tokens by `$type` (or `type`) become:
 | `dimension`, `spacing`, `sizing`, `borderRadius` | `double` | `16`, `"16px"`, `"1rem"` (16px per rem) |
 | `typography` | `TextStyle` | `fontFamily`, `fontSize`, `fontWeight` (`700` or `"bold"`), `lineHeight` (`1.5`, `"150%"`, `"24px"`), `letterSpacing` |
 | `shadow`, `boxShadow` | `List<BoxShadow>` | one layer or a list: `x`/`offsetX`, `y`/`offsetY`, `blur`, `spread`, `color` |
+| `opacity` | `double` | `0.38` or `"38%"`, between 0 and 1; anything else is reported |
 
 Aliases work everywhere, including inside a typography or shadow value
 (`"fontFamily": "{font.family}"`). `copyWith` takes each, and `lerp` uses

@@ -11,6 +11,9 @@
   `BoxShadow.lerpList`). Aliases resolve inside composite values too.
   `TokenSet` gains `spacings`, `typographies` and `shadows`; the `colors`
   emitter and a colours-only `theme-extension` output are unchanged.
+- **Opacity tokens.** `opacity` tokens (`0.38` or `"38%"`) become `double`
+  fields in the `theme-extension` output, interpolated by `lerp`. Out-of-range
+  values are reported. `TokenSet` gains `opacities`.
 - **Themes.** `--theme name=path` (repeatable) merges a directory of overrides
   over `--input` and resolves aliases against the result, then emits a const
   instance per theme — `AppColorsTheme.dark` — beside `figma`. Library:
