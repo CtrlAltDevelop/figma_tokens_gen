@@ -116,6 +116,54 @@ class TypographyToken {
   );
 }
 
+/// One colour stop of a [GradientToken].
+@immutable
+class GradientStop {
+  const GradientStop({required this.argb, required this.position});
+
+  final int argb;
+
+  /// Where the stop sits along the gradient, 0 to 1.
+  final double position;
+
+  @override
+  bool operator ==(Object other) =>
+      other is GradientStop && other.argb == argb && other.position == position;
+
+  @override
+  int get hashCode => Object.hash(argb, position);
+}
+
+/// A linear gradient: colour stops along a CSS-style [angle].
+@immutable
+class GradientToken {
+  const GradientToken({
+    required this.name,
+    required this.stops,
+    this.angle = 180,
+  });
+
+  final String name;
+  final List<GradientStop> stops;
+
+  /// Degrees, as in CSS: 0 runs bottom to top, 90 left to right, 180 (the
+  /// default) top to bottom.
+  final double angle;
+
+  @override
+  bool operator ==(Object other) =>
+      other is GradientToken &&
+      other.name == name &&
+      other.angle == angle &&
+      other.stops.length == stops.length &&
+      [
+        for (var i = 0; i < stops.length; i++) stops[i] == other.stops[i],
+      ].every((same) => same);
+
+  @override
+  int get hashCode => Object.hash(name, angle, Object.hashAll(stops));
+}
+
 /// Why a token did not make it into the generated file.
 enum TokenIssueKind {
   /// An alias names a token that does not exist.

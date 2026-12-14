@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../models/color_token.dart';
 import '../models/design_tokens.dart';
 import '../naming.dart';
@@ -127,6 +129,13 @@ class ThemeExtensionEmitter implements TokenEmitter {
       _FieldKind.typography,
     );
     _addOthers(groups, taken, 'shadows', tokens.shadows, _FieldKind.shadow);
+    _addOthers(
+      groups,
+      taken,
+      'gradients',
+      tokens.gradients,
+      _FieldKind.gradient,
+    );
     return groups;
   }
 
@@ -178,6 +187,7 @@ class ThemeExtensionEmitter implements TokenEmitter {
     SpacingToken() => token.name,
     TypographyToken() => token.name,
     ShadowToken() => token.name,
+    GradientToken() => token.name,
     _ => throw ArgumentError.value(token, 'token'),
   };
 
@@ -186,6 +196,7 @@ class ThemeExtensionEmitter implements TokenEmitter {
     SpacingToken() => '${token.value}',
     TypographyToken() => _textStyle(token),
     ShadowToken() => _shadow(token),
+    GradientToken() => _gradient(token),
     _ => throw ArgumentError.value(token, 'token'),
   };
 
@@ -200,6 +211,24 @@ class ThemeExtensionEmitter implements TokenEmitter {
     ];
     return 'TextStyle(${parts.join(', ')})';
   }
+
+  static String _gradient(GradientToken t) {
+    final radians = t.angle * math.pi / 180;
+    final x = _round(math.sin(radians));
+    final y = _round(-math.cos(radians));
+    String alignment(double dx, double dy) =>
+        'Alignment(${_round(dx)}, ${_round(dy)})';
+    final colors = [
+      for (final s in t.stops)
+        'Color(0x${s.argb.toRadixString(16).toUpperCase().padLeft(8, '0')})',
+    ];
+    return 'LinearGradient(begin: ${alignment(-x, -y)}, '
+        'end: ${alignment(x, y)}, colors: <Color>[${colors.join(', ')}], '
+        'stops: <double>[${t.stops.map((s) => s.position).join(', ')}])';
+  }
+
+  /// Four decimals, and never `-0.0`.
+  static double _round(double v) => (v * 10000).round() / 10000 + 0.0;
 
   static String _shadow(ShadowToken t) {
     final layers = [
@@ -220,6 +249,7 @@ class ThemeExtensionEmitter implements TokenEmitter {
     for (final t in tokens.spacings) 'spacing:${t.name}': _literal(t),
     for (final t in tokens.typographies) 'typography:${t.name}': _literal(t),
     for (final t in tokens.shadows) 'shadow:${t.name}': _literal(t),
+    for (final t in tokens.gradients) 'gradient:${t.name}': _literal(t),
   };
 
   void _writeClass(
@@ -338,7 +368,8 @@ enum _FieldKind {
   color('Color'),
   spacing('double'),
   typography('TextStyle'),
-  shadow('List<BoxShadow>');
+  shadow('List<BoxShadow>'),
+  gradient('LinearGradient');
 
   const _FieldKind(this.dartType);
 
@@ -350,6 +381,7 @@ enum _FieldKind {
     spacing => '$n + (other.$n - $n) * t',
     typography => 'TextStyle.lerp($n, other.$n, t)!',
     shadow => 'BoxShadow.lerpList($n, other.$n, t)!',
+    gradient => 'LinearGradient.lerp($n, other.$n, t)!',
   };
 }
 

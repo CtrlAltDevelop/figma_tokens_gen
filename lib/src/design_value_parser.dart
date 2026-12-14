@@ -112,6 +112,68 @@ abstract final class DesignValueParser {
     return out;
   }
 
+  /// A gradient value: a list of stops, or a map with `stops` and an optional
+  /// `angle` (degrees, `90` or `"90deg"`; default 180). A stop is a map with a
+  /// `color` and an optional `position` (0 to 1, or `"50%"`); with no
+  /// positions the stops are spread evenly. Fewer than two stops, or any
+  /// unreadable part, is `null`.
+  static ({double angle, List<GradientStop> stops})? gradient(
+    Object? raw,
+    Object? Function(Object?) deref,
+  ) {
+    final map = raw is Map<String, Object?> ? raw : null;
+    final list = raw is List ? raw : map?['stops'];
+    if (list is! List || list.length < 2) return null;
+
+    var angle = 180.0;
+    if (map != null && map['angle'] != null) {
+      final text = '${deref(map['angle'])}'.trim().replaceAll(
+        RegExp('deg\$', caseSensitive: false),
+        '',
+      );
+      final parsed = double.tryParse(text);
+      if (parsed == null) return null;
+      angle = parsed;
+    }
+
+    final colors = <int>[];
+    final positions = <double?>[];
+    for (final stop in list) {
+      if (stop is! Map<String, Object?>) return null;
+      final color = ColorValueParser.parse(deref(stop['color']));
+      final position = _position(deref(stop['position']));
+      if (color == null || (stop['position'] != null && position == null)) {
+        return null;
+      }
+      colors.add(color);
+      positions.add(position);
+    }
+    final spread = positions.every((p) => p == null);
+    if (!spread && positions.any((p) => p == null)) return null;
+    return (
+      angle: angle,
+      stops: [
+        for (var i = 0; i < colors.length; i++)
+          GradientStop(
+            argb: colors[i],
+            position: spread ? i / (colors.length - 1) : positions[i]!,
+          ),
+      ],
+    );
+  }
+
+  /// `0.5`, `"0.5"` or `"50%"` as 0.5; `null` when absent or unreadable.
+  static double? _position(Object? raw) {
+    if (raw is num) return raw.toDouble();
+    if (raw is! String) return null;
+    final text = raw.trim();
+    if (text.endsWith('%')) {
+      final percent = double.tryParse(text.substring(0, text.length - 1));
+      return percent == null ? null : percent / 100;
+    }
+    return double.tryParse(text);
+  }
+
   /// Absent is `null` (use the default); present but unreadable is NaN.
   static double? _optional(Object? raw, Object? Function(Object?) deref) {
     if (raw == null) return null;

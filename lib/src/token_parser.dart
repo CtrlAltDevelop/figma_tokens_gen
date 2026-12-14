@@ -252,6 +252,7 @@ class TokenParser {
       spacings: sink.spacings,
       shadows: sink.shadows,
       typographies: sink.typographies,
+      gradients: sink.gradients,
       issues: sink.issues,
     );
   }
@@ -417,6 +418,7 @@ class TokenParser {
     'radius',
   };
   static const Set<String> _shadowTypes = {'shadow', 'boxshadow'};
+  static const Set<String> _gradientTypes = {'gradient', 'lineargradient'};
 
   /// Handles a token whose type is not colour, if it is one of the kinds
   /// this parser reads. Returns whether it took the token.
@@ -441,8 +443,9 @@ class TokenParser {
     final kind = type?.trim().toLowerCase();
     final isSpacing = _spacingTypes.contains(kind);
     final isShadow = _shadowTypes.contains(kind);
+    final isGradient = _gradientTypes.contains(kind);
     final isTypography = kind == 'typography';
-    if (!isSpacing && !isShadow && !isTypography) return false;
+    if (!isSpacing && !isShadow && !isTypography && !isGradient) return false;
 
     final found = _follow(
       entry,
@@ -465,6 +468,18 @@ class TokenParser {
       final value = DesignValueParser.dimension(found.raw);
       if (value != null) {
         sink.spacings.add(SpacingToken(name: label, value: value));
+        return true;
+      }
+    } else if (isGradient) {
+      final gradient = DesignValueParser.gradient(found.raw, deref);
+      if (gradient != null) {
+        sink.gradients.add(
+          GradientToken(
+            name: label,
+            angle: gradient.angle,
+            stops: gradient.stops,
+          ),
+        );
         return true;
       }
     } else if (isShadow) {
@@ -654,6 +669,7 @@ class _Sink {
   final spacings = <SpacingToken>[];
   final shadows = <ShadowToken>[];
   final typographies = <TypographyToken>[];
+  final gradients = <GradientToken>[];
   final issues = <TokenIssue>[];
 
   void issue(TokenIssueKind kind, String token, String message) =>
