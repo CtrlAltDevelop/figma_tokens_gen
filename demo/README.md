@@ -1,7 +1,7 @@
 # figma_tokens_gen playground
 
 The live demo behind
-<https://ctrlaltdevelop.github.io/figma_tokens_gen/>: paste a Figma token
+<https://ctrlaltdev.me/figma_tokens_gen/>: paste a Figma token
 export, see the swatches and the Dart the generator makes of it — constants
 or a `ThemeExtension` — on every keystroke.
 

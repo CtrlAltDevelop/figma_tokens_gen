@@ -1,13 +1,13 @@
 # figma_tokens_gen
 
-**▶ [Live playground](https://ctrlaltdevelop.github.io/figma_tokens_gen/)** — paste your own export and see the swatches and
+**▶ [Live playground](https://ctrlaltdev.me/figma_tokens_gen/)** — paste your own export and see the swatches and
 the Dart file it generates, without installing anything.
 
 [![pub package](https://img.shields.io/pub/v/figma_tokens_gen.svg)](https://pub.dev/packages/figma_tokens_gen)
 [![pub points](https://img.shields.io/pub/points/figma_tokens_gen)](https://pub.dev/packages/figma_tokens_gen/score)
 [![CI](https://github.com/CtrlAltDevelop/figma_tokens_gen/actions/workflows/ci.yml/badge.svg)](https://github.com/CtrlAltDevelop/figma_tokens_gen/actions/workflows/ci.yml)
 [![license: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
-[![live demo](https://img.shields.io/badge/demo-live-brightgreen)](https://ctrlaltdevelop.github.io/figma_tokens_gen/)
+[![live demo](https://img.shields.io/badge/demo-live-brightgreen)](https://ctrlaltdev.me/figma_tokens_gen/)
 [![pub likes](https://img.shields.io/pub/likes/figma_tokens_gen)](https://pub.dev/packages/figma_tokens_gen)
 [![Dart](https://img.shields.io/badge/dart-%5E3.12.0-0175C2?logo=dart&logoColor=white)](https://dart.dev)
 [![Flutter](https://img.shields.io/badge/flutter-%E2%89%A53.44.0-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
@@ -457,7 +457,7 @@ final source = const DartColorsEmitter().emit(tokens);
 ```
 
 That is what the [live
-playground](https://ctrlaltdevelop.github.io/figma_tokens_gen/) runs: the real
+playground](https://ctrlaltdev.me/figma_tokens_gen/) runs: the real
 parser and emitter, compiled to JavaScript.
 
 To generate something the two built-in emitters do not — CSS variables,
@@ -516,7 +516,7 @@ dart analyze
 dart test
 ```
 
-The [live playground](https://ctrlaltdevelop.github.io/figma_tokens_gen/) is a
+The [live playground](https://ctrlaltdev.me/figma_tokens_gen/) is a
 Flutter web app in [`demo/`](demo), deployed to GitHub Pages on every push to
 `main`. It is a package of its own, excluded from the published archive:
 
