@@ -1,5 +1,5 @@
 # Publishes the demo/ playground to
-# https://ctrlaltdevelop.github.io/figma_tokens_gen/ when a pull request is
+# https://ctrlaltdev.me/figma_tokens_gen/ when a pull request is
 # merged into main. The job lives once in CtrlAltDevelop/ci-workflows
 # (flutter-web-pages.yml).
 #
