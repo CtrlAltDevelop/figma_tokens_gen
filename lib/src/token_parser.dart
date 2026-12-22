@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'color_modifier.dart';
 import 'color_value_parser.dart';
 import 'design_value_parser.dart';
+import 'document_merge.dart';
 import 'math_expression.dart';
 import 'models/color_token.dart';
 import 'models/design_tokens.dart';
@@ -99,11 +100,11 @@ class TokenParser {
     // Merged once; every theme is laid over this without copying it again.
     final merged = <String, Object?>{};
     for (final document in base) {
-      _mergeInto(merged, document);
+      mergeInto(merged, document);
     }
     return _resolve(merged).withThemes({
       for (final entry in themes.entries)
-        entry.key: _resolve(entry.value.fold(merged, _overlay)),
+        entry.key: _resolve(entry.value.fold(merged, overlay)),
     });
   }
 
@@ -146,7 +147,7 @@ class TokenParser {
 
     final merged = <String, Object?>{};
     for (final document in list) {
-      _mergeInto(merged, document);
+      mergeInto(merged, document);
     }
     return _resolve(merged);
   }
@@ -182,75 +183,6 @@ class TokenParser {
 
   // --- structure -----------------------------------------------------------
 
-  /// Deep-merges [source] into [target], copying every map it takes so the
-  /// caller's document is never aliased into the result — [parseDocuments]
-  /// promises not to modify its inputs.
-  void _mergeInto(Map<String, Object?> target, Map<String, Object?> source) {
-    for (final entry in source.entries) {
-      final existing = target[entry.key];
-      final incoming = entry.value;
-      if (_isGroup(existing) && _isGroup(incoming)) {
-        _mergeInto(_asMap(existing)!, _asMap(incoming)!);
-      } else {
-        target[entry.key] = _copy(incoming);
-      }
-    }
-  }
-
-  /// [base] with a [theme] document laid over it, as a new map that shares
-  /// every subtree the theme leaves alone; neither input is modified. Unlike
-  /// a second base file, an override that declares no type keeps the one it
-  /// overrides.
-  static Map<String, Object?> _overlay(
-    Map<String, Object?> base,
-    Map<String, Object?> theme,
-  ) {
-    final out = {...base};
-    for (final entry in theme.entries) {
-      final existing = out[entry.key];
-      final incoming = entry.value;
-      out[entry.key] = _isGroup(existing) && _isGroup(incoming)
-          ? _overlay(_asMap(existing)!, _asMap(incoming)!)
-          : _withTypeOf(existing, incoming);
-    }
-    return out;
-  }
-
-  /// [incoming] carrying the type [existing] declares, if it has none of its
-  /// own.
-  static Object? _withTypeOf(Object? existing, Object? incoming) {
-    final type = _typeOf(existing);
-    if (type == null || _typeOf(incoming) != null || _isGroup(incoming)) {
-      return incoming;
-    }
-    final map = _asMap(incoming);
-    final isWrapper =
-        map != null && (map.containsKey(r'$value') || map.containsKey('value'));
-    return {if (isWrapper) ...map else r'$value': incoming, r'$type': type};
-  }
-
-  static Object? _copy(Object? value) {
-    final map = _asMap(value);
-    if (map == null) return value;
-    return <String, Object?>{
-      for (final entry in map.entries) entry.key: _copy(entry.value),
-    };
-  }
-
-  static Map<String, Object?>? _asMap(Object? value) =>
-      value is Map<String, Object?> ? value : null;
-
-  /// Whether a node holds child tokens rather than a value of its own.
-  ///
-  /// A bare colour map (`{"hex": …}`, `{"r": …}`) is a value, not a group,
-  /// even though it carries neither wrapper key.
-  static bool _isGroup(Object? value) {
-    final map = _asMap(value);
-    if (map == null) return false;
-    if (map.containsKey(r'$value') || map.containsKey('value')) return false;
-    return ColorValueParser.parse(map) == null;
-  }
-
   TokenSet _resolve(Map<String, Object?> document) {
     final sink = _Sink();
     final categories = <TokenCategory>[];
@@ -266,7 +198,7 @@ class TokenParser {
       }
       if (value is! Map<String, Object?>) continue;
 
-      if (!_isGroup(value)) {
+      if (!isGroup(value)) {
         // A token at the root has no category to prefix its name with, which
         // is the one shape this generator cannot name. Say so rather than
         // dropping it silently.
@@ -336,9 +268,9 @@ class TokenParser {
       if (ignoredKeys.contains(entry.key)) continue;
       final childPath = [...path, entry.key];
 
-      if (_isGroup(entry.value)) {
+      if (isGroup(entry.value)) {
         _collect(
-          group: _asMap(entry.value)!,
+          group: asMap(entry.value)!,
           path: childPath,
           root: root,
           inheritedType: groupType,
@@ -397,7 +329,7 @@ class TokenParser {
     final modifiers = <Map<String, Object?>>[];
 
     for (var hop = 0; hop <= maxAliasHops; hop++) {
-      final type = _typeOf(node) ?? inherited;
+      final type = typeOf(node) ?? inherited;
       if (!_isColourType(type)) return null;
       final modifier = applyColorModifiers ? modifierOf(node) : null;
       if (modifier != null) modifiers.add(modifier);
@@ -442,7 +374,7 @@ class TokenParser {
         );
         return null;
       }
-      if (_isGroup(target)) {
+      if (isGroup(target)) {
         sink.issue(
           TokenIssueKind.referenceToGroup,
           label,
@@ -578,7 +510,7 @@ class TokenParser {
     required String label,
     required _Sink sink,
   }) {
-    var type = _typeOf(entry) ?? inheritedType;
+    var type = typeOf(entry) ?? inheritedType;
     // An alias with no type of its own takes the type of what it names.
     if (type == null && _referenceOf(_unwrap(entry)) != null) {
       type = _follow(
@@ -697,7 +629,7 @@ class TokenParser {
         return true;
       }
     } else {
-      final token = _typography(found.raw, label, deref);
+      final token = DesignValueParser.typography(found.raw, label, deref);
       if (token != null) {
         sink.typographies.add(token);
         return true;
@@ -710,45 +642,6 @@ class TokenParser {
       'as one. It was skipped.',
     );
     return true;
-  }
-
-  static TypographyToken? _typography(
-    Object? raw,
-    String label,
-    Object? Function(Object?) deref,
-  ) {
-    if (raw is! Map<String, Object?>) return null;
-    Object? field(String key) => raw.containsKey(key) ? deref(raw[key]) : null;
-
-    final family = field('fontFamily');
-    final fontSize = field('fontSize');
-    final weight = field('fontWeight');
-    final lineHeight = field('lineHeight');
-    final spacing = field('letterSpacing');
-    final size = DesignValueParser.dimension(fontSize);
-    final height = DesignValueParser.lineHeight(lineHeight, fontSize: size);
-    final letters = DesignValueParser.dimension(spacing);
-    final familyName = family is List ? family.firstOrNull : family;
-
-    // A part that is present but unreadable fails the style: a style with its
-    // size silently missing would render at the default size.
-    if ((fontSize != null && size == null) ||
-        (weight != null && DesignValueParser.fontWeight(weight) == null) ||
-        (lineHeight != null && height == null) ||
-        (spacing != null && letters == null) ||
-        (familyName != null && familyName is! String)) {
-      return null;
-    }
-    final parts = [family, fontSize, weight, lineHeight, spacing];
-    if (parts.every((part) => part == null)) return null;
-    return TypographyToken(
-      name: label,
-      fontFamily: familyName as String?,
-      fontSize: size,
-      fontWeight: DesignValueParser.fontWeight(weight),
-      lineHeight: height,
-      letterSpacing: letters,
-    );
   }
 
   /// Follows the alias chain from [entry] to the token that holds a value.
@@ -767,7 +660,7 @@ class TokenParser {
     var inherited = inheritedType;
     final visited = <String>{};
     for (var hop = 0; hop <= maxAliasHops; hop++) {
-      final type = _typeOf(node) ?? inherited;
+      final type = typeOf(node) ?? inherited;
       final raw = _unwrap(node);
       final reference = _referenceOf(raw);
       if (reference == null) return (raw: raw, type: type);
@@ -792,7 +685,7 @@ class TokenParser {
         );
         return null;
       }
-      if (_isGroup(target)) {
+      if (isGroup(target)) {
         sink?.issue(
           TokenIssueKind.referenceToGroup,
           label,
@@ -815,21 +708,11 @@ class TokenParser {
 
   /// Strips the DTCG or legacy wrapper from a token node, if it has one.
   static Object? _unwrap(Object? node) {
-    final map = _asMap(node);
+    final map = asMap(node);
     if (map == null) return node;
     if (map.containsKey(r'$value')) return map[r'$value'];
     if (map.containsKey('value')) return map['value'];
     return node;
-  }
-
-  /// The type a token node declares for itself, or `null` when it declares
-  /// none. Only a wrapper can: `$type`, or `type` in the legacy shape.
-  static String? _typeOf(Object? node) {
-    final map = _asMap(node);
-    if (map == null) return null;
-    if (!map.containsKey(r'$value') && !map.containsKey('value')) return null;
-    final type = map[r'$type'] ?? map['type'];
-    return type is String ? type : null;
   }
 
   /// The `$type` a group declares for the tokens below it, if any.
@@ -865,7 +748,7 @@ class TokenParser {
   ]) {
     final type = _groupType(node) ?? inheritedType;
     for (final separator in _referenceSeparator.allMatches(reference)) {
-      final child = _asMap(node[reference.substring(0, separator.start)]);
+      final child = asMap(node[reference.substring(0, separator.start)]);
       if (child == null) continue;
       final found = _lookup(child, reference.substring(separator.end), type);
       if (found != null) return found;

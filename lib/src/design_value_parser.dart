@@ -77,6 +77,47 @@ abstract final class DesignValueParser {
     return (fontSize == null || fontSize == 0) ? null : pixels / fontSize;
   }
 
+  /// A text style from a map of its parts, or `null` if it has none or one is
+  /// unreadable.
+  static TypographyToken? typography(
+    Object? raw,
+    String label,
+    Object? Function(Object?) deref,
+  ) {
+    if (raw is! Map<String, Object?>) return null;
+    Object? field(String key) => raw.containsKey(key) ? deref(raw[key]) : null;
+
+    final family = field('fontFamily');
+    final fontSize = field('fontSize');
+    final weight = field('fontWeight');
+    final lineHeight = field('lineHeight');
+    final spacing = field('letterSpacing');
+    final size = dimension(fontSize);
+    final height = DesignValueParser.lineHeight(lineHeight, fontSize: size);
+    final letters = dimension(spacing);
+    final familyName = family is List ? family.firstOrNull : family;
+
+    // A part that is present but unreadable fails the style: a style with its
+    // size silently missing would render at the default size.
+    if ((fontSize != null && size == null) ||
+        (weight != null && fontWeight(weight) == null) ||
+        (lineHeight != null && height == null) ||
+        (spacing != null && letters == null) ||
+        (familyName != null && familyName is! String)) {
+      return null;
+    }
+    final parts = [family, fontSize, weight, lineHeight, spacing];
+    if (parts.every((part) => part == null)) return null;
+    return TypographyToken(
+      name: label,
+      fontFamily: familyName as String?,
+      fontSize: size,
+      fontWeight: fontWeight(weight),
+      lineHeight: height,
+      letterSpacing: letters,
+    );
+  }
+
   /// A shadow value: one layer map, or a list of them. Each layer takes
   /// `x`/`offsetX`, `y`/`offsetY`, `blur`, `spread` and `color`; a layer
   /// without a readable colour, or with an unreadable number, fails the whole
