@@ -11,10 +11,10 @@ void main() {
   tearDown(() => sandbox.deleteSync(recursive: true));
 
   Future<ProcessResult> run(List<String> args) => Process.run(
-    Platform.resolvedExecutable,
-    ['run', 'bin/figma_tokens_gen.dart', ...args],
-    environment: {'NO_COLOR': '1'},
-  );
+        Platform.resolvedExecutable,
+        ['run', 'bin/figma_tokens_gen.dart', ...args],
+        environment: {'NO_COLOR': '1'},
+      );
 
   String write(String name, String contents) {
     final file = File(p.join(sandbox.path, name))

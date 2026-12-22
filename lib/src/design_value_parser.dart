@@ -162,7 +162,7 @@ abstract final class DesignValueParser {
   /// The map's `type` (`linear`, `radial`, `sweep`, `angular` or `conic`)
   /// overrides [kind], which comes from the token's declared type.
   static ({double angle, GradientKind kind, List<GradientStop> stops})?
-  gradient(
+      gradient(
     Object? raw,
     Object? Function(Object?) deref, {
     GradientKind kind = GradientKind.linear,
@@ -182,9 +182,9 @@ abstract final class DesignValueParser {
     var angle = shape == GradientKind.linear ? 180.0 : 0.0;
     if (map != null && map['angle'] != null) {
       final text = '${deref(map['angle'])}'.trim().replaceAll(
-        RegExp('deg\$', caseSensitive: false),
-        '',
-      );
+            RegExp('deg\$', caseSensitive: false),
+            '',
+          );
       final parsed = double.tryParse(text);
       if (parsed == null) return null;
       angle = parsed;

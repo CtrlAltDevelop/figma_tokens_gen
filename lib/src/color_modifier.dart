@@ -65,10 +65,10 @@ int _shiftLightness(int argb, bool lighten, double t) {
   final hue = delta == 0
       ? 0.0
       : high == r
-      ? ((g - b) / delta) % 6
-      : high == g
-      ? (b - r) / delta + 2
-      : (r - g) / delta + 4;
+          ? ((g - b) / delta) % 6
+          : high == g
+              ? (b - r) / delta + 2
+              : (r - g) / delta + 4;
 
   final chroma = (1 - (2 * next - 1).abs()) * saturation;
   int channel(double offset) {

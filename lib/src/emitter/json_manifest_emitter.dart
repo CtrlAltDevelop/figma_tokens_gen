@@ -38,7 +38,7 @@ class JsonManifestEmitter implements TokenEmitter {
   }
 
   static List<Map<String, Object>> _list(TokenSet tokens) => [
-    for (final t in flattenTokens(tokens))
-      {'name': t.name, 'type': t.type, 'value': t.value},
-  ];
+        for (final t in flattenTokens(tokens))
+          {'name': t.name, 'type': t.type, 'value': t.value},
+      ];
 }

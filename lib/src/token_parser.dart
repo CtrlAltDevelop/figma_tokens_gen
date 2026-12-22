@@ -405,19 +405,18 @@ class TokenParser {
     required _Sink sink,
   }) {
     Object? deref(Object? value) => _follow(
-      value,
-      inheritedType: null,
-      root: root,
-      label: label,
-      sink: sink,
-    )?.raw;
+          value,
+          inheritedType: null,
+          root: root,
+          label: label,
+          sink: sink,
+        )?.raw;
 
     var result = argb;
     for (final modifier in modifiers.reversed) {
       final raw = deref(modifier['value']);
-      final amount = raw is num
-          ? raw.toDouble()
-          : double.tryParse('$raw'.trim());
+      final amount =
+          raw is num ? raw.toDouble() : double.tryParse('$raw'.trim());
       final next = amount == null || !amount.isFinite
           ? null
           : modifyColor(
@@ -530,8 +529,7 @@ class TokenParser {
     final isOpacity = kind == 'opacity';
     final isEasing = _easingTypes.contains(kind);
     final isTypography = kind == 'typography';
-    final known =
-        isSpacing ||
+    final known = isSpacing ||
         isShadow ||
         isTypography ||
         isGradient ||
@@ -775,9 +773,9 @@ class _Sink {
       issues.add(TokenIssue(kind: kind, token: token, message: message));
 
   void rootToken(String key) => issue(
-    TokenIssueKind.rootToken,
-    key,
-    'Token "$key" sits at the root of the document, outside any category, '
-    'and was skipped.',
-  );
+        TokenIssueKind.rootToken,
+        key,
+        'Token "$key" sits at the root of the document, outside any category, '
+        'and was skipped.',
+      );
 }

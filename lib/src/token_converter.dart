@@ -42,10 +42,10 @@ class ConversionResult {
   /// Tokens that were understood but skipped — see [TokenSet.warnings] —
   /// including those only a theme skipped, prefixed with `[theme]`.
   List<String> get warnings => [
-    ...tokens.warnings,
-    for (final issue in TokenReport.of(tokens).issues)
-      if (issue.theme != null) '[${issue.theme}] ${issue.message}',
-  ];
+        ...tokens.warnings,
+        for (final issue in TokenReport.of(tokens).issues)
+          if (issue.theme != null) '[${issue.theme}] ${issue.message}',
+      ];
 }
 
 /// Thrown when a run cannot produce output.
@@ -70,8 +70,8 @@ class TokenConverter {
     TokenParser? parser,
     TokenEmitter? emitter,
     this.incremental = true,
-  }) : _parser = parser ?? const TokenParser(),
-       _emitter = emitter ?? const DartColorsEmitter();
+  })  : _parser = parser ?? const TokenParser(),
+        _emitter = emitter ?? const DartColorsEmitter();
 
   final TokenParser _parser;
   final TokenEmitter _emitter;
@@ -118,7 +118,7 @@ class TokenConverter {
         'Parsed ${files.length} file(s) but found no colour tokens. '
         'Check that values are under a "\$value" or "value" key'
         '${includeCategories.isEmpty && excludeCategories.isEmpty ? '' : ', '
-                  'and the include and exclude filters'}.'
+            'and the include and exclude filters'}.'
         '${tokens.warnings.isEmpty ? '' : '\n${tokens.warnings.join('\n')}'}',
       );
     }
@@ -126,8 +126,7 @@ class TokenConverter {
     final source = _emitter.emit(tokens);
     var stale = false;
     if (checkOnly) {
-      stale =
-          !outputFile.existsSync() ||
+      stale = !outputFile.existsSync() ||
           !_matches(await outputFile.readAsString(), source);
     } else {
       await Directory(outputPath).create(recursive: true);
@@ -152,7 +151,8 @@ class TokenConverter {
   Future<TokenSet> load(
     String inputPath, {
     Map<String, String> themePaths = const {},
-  }) async => (await _read(inputPath, themePaths)).tokens;
+  }) async =>
+      (await _read(inputPath, themePaths)).tokens;
 
   Future<({List<File> files, Set<String> reparsed, TokenSet tokens})> _read(
     String inputPath,
@@ -237,15 +237,15 @@ class TokenConverter {
   /// reformatted after generation; anything else differs if its text does.
   bool _matches(String onDisk, String source) =>
       _emitter.fileName.endsWith('.dart')
-      ? _significant(onDisk) == _significant(source)
-      : onDisk.replaceAll('\r\n', '\n') == source;
+          ? _significant(onDisk) == _significant(source)
+          : onDisk.replaceAll('\r\n', '\n') == source;
 
   /// [source] without what a formatter may change: whitespace and commas.
   /// String literals are kept as they are: a formatter never edits those.
   static String _significant(String source) => source.replaceAllMapped(
-    _formatting,
-    (match) => match[1] ?? match[2]?.replaceAll(RegExp(r'\s+'), '') ?? '',
-  );
+        _formatting,
+        (match) => match[1] ?? match[2]?.replaceAll(RegExp(r'\s+'), '') ?? '',
+      );
 
   /// A string literal, a comment (matched so an apostrophe in one does not
   /// open a string), or what a formatter may change.
@@ -262,16 +262,15 @@ class TokenConverter {
       throw ConversionException('Input path not found: "$inputPath".');
     }
 
-    final files =
-        directory
-            .listSync(recursive: true, followLinks: false)
-            .whereType<File>()
-            .where((file) => p.extension(file.path).toLowerCase() == '.json')
-            .where((file) => !_isMetadata(file))
-            .toList()
-          // Sorted so a repeated token name resolves deterministically rather
-          // than depending on filesystem enumeration order.
-          ..sort((a, b) => a.path.compareTo(b.path));
+    final files = directory
+        .listSync(recursive: true, followLinks: false)
+        .whereType<File>()
+        .where((file) => p.extension(file.path).toLowerCase() == '.json')
+        .where((file) => !_isMetadata(file))
+        .toList()
+      // Sorted so a repeated token name resolves deterministically rather
+      // than depending on filesystem enumeration order.
+      ..sort((a, b) => a.path.compareTo(b.path));
     return files;
   }
 

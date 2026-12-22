@@ -21,17 +21,17 @@ void main() {
   ''';
 
   TokenSet themed() => const TokenParser().parseThemes(
-    [jsonDecode(base) as Map<String, Object?>],
-    {
-      'dark': [
+        [jsonDecode(base) as Map<String, Object?>],
         {
-          'color': {
-            'primary': {r'$value': '#000000'},
-          },
+          'dark': [
+            {
+              'color': {
+                'primary': {r'$value': '#000000'},
+              },
+            },
+          ],
         },
-      ],
-    },
-  );
+      );
 
   test('CSS: variables on :root, a theme holds only what differs', () {
     final css = const CssVariablesEmitter().emit(themed());
@@ -167,7 +167,7 @@ theme:
     test('an unsupported one is reported and the token skipped', () {
       final tokens = const TokenParser(applyColorModifiers: true).parseJson(
         '{"c": {"a": ${token('{"type": "darken", "value": 1, '
-        '"space": "lch"}')}}}',
+            '"space": "lch"}')}}}',
       );
 
       expect(tokens.categories, isEmpty);
@@ -290,11 +290,11 @@ theme:
     final script = p.absolute('bin/figma_tokens_gen.dart');
     final packages = p.absolute('.dart_tool/package_config.json');
     Future<ProcessResult> run(List<String> args) => Process.run(
-      Platform.resolvedExecutable,
-      ['--packages=$packages', script, ...args],
-      workingDirectory: sandbox.path,
-      environment: {'NO_COLOR': '1'},
-    );
+          Platform.resolvedExecutable,
+          ['--packages=$packages', script, ...args],
+          workingDirectory: sandbox.path,
+          environment: {'NO_COLOR': '1'},
+        );
 
     test('reads figma_tokens_gen.yaml; the command line wins', () async {
       write('t/a.json', base);

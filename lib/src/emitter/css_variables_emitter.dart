@@ -101,10 +101,10 @@ class CssVariablesEmitter implements TokenEmitter {
   }
 
   static String _textPart(String part, Object value) => switch (part) {
-    'fontFamily' => '"${'$value'.replaceAll(RegExp(r'["\\;{}\n\r]'), '')}"',
-    'fontSize' || 'letterSpacing' => _px(value),
-    _ => _number(value),
-  };
+        'fontFamily' => '"${'$value'.replaceAll(RegExp(r'["\\;{}\n\r]'), '')}"',
+        'fontSize' || 'letterSpacing' => _px(value),
+        _ => _number(value),
+      };
 
   static String _number(Object value) {
     final text = '$value';
@@ -125,8 +125,7 @@ class CssVariablesEmitter implements TokenEmitter {
         return (value as List)
             .cast<Map<String, Object>>()
             .map(
-              (l) =>
-                  '${_px(l['x'])} ${_px(l['y'])} ${_px(l['blur'])} '
+              (l) => '${_px(l['x'])} ${_px(l['y'])} ${_px(l['blur'])} '
                   '${_px(l['spread'])} ${l['color']}',
             )
             .join(', ');
@@ -135,14 +134,11 @@ class CssVariablesEmitter implements TokenEmitter {
         return '${_px(border['width'])} ${border['style']} ${border['color']}';
       case 'gradient':
         final gradient = value as Map<String, Object>;
-        final stops = (gradient['stops']! as List)
-            .cast<Map<String, Object>>()
-            .map((s) {
-              final percent =
-                  ((s['position']! as double) * 10000).round() / 100;
-              return '${s['color']} ${_number(percent)}%';
-            })
-            .join(', ');
+        final stops =
+            (gradient['stops']! as List).cast<Map<String, Object>>().map((s) {
+          final percent = ((s['position']! as double) * 10000).round() / 100;
+          return '${s['color']} ${_number(percent)}%';
+        }).join(', ');
         final angle = '${_number(gradient['angle']!)}deg';
         return switch (gradient['type']) {
           'radial' => 'radial-gradient(circle, $stops)',

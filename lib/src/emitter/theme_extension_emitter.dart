@@ -210,30 +210,30 @@ class ThemeExtensionEmitter implements TokenEmitter {
   }
 
   static String _nameOf(Object token) => switch (token) {
-    SpacingToken() => token.name,
-    TypographyToken() => token.name,
-    ShadowToken() => token.name,
-    GradientToken() => token.name,
-    BorderToken() => token.name,
-    DurationToken() => token.name,
-    EasingToken() => token.name,
-    OpacityToken() => token.name,
-    _ => throw ArgumentError.value(token, 'token'),
-  };
+        SpacingToken() => token.name,
+        TypographyToken() => token.name,
+        ShadowToken() => token.name,
+        GradientToken() => token.name,
+        BorderToken() => token.name,
+        DurationToken() => token.name,
+        EasingToken() => token.name,
+        OpacityToken() => token.name,
+        _ => throw ArgumentError.value(token, 'token'),
+      };
 
   /// The Dart expression for one non-colour token.
   static String _literal(Object token) => switch (token) {
-    SpacingToken() => '${token.value}',
-    TypographyToken() => _textStyle(token),
-    ShadowToken() => _shadow(token),
-    GradientToken() => _gradient(token),
-    BorderToken() => _border(token),
-    DurationToken() => _duration(token),
-    EasingToken() =>
-      'Cubic(${token.x1}, ${token.y1}, ${token.x2}, ${token.y2})',
-    OpacityToken() => '${token.value}',
-    _ => throw ArgumentError.value(token, 'token'),
-  };
+        SpacingToken() => '${token.value}',
+        TypographyToken() => _textStyle(token),
+        ShadowToken() => _shadow(token),
+        GradientToken() => _gradient(token),
+        BorderToken() => _border(token),
+        DurationToken() => _duration(token),
+        EasingToken() =>
+          'Cubic(${token.x1}, ${token.y1}, ${token.x2}, ${token.y2})',
+        OpacityToken() => '${token.value}',
+        _ => throw ArgumentError.value(token, 'token'),
+      };
 
   static String _textStyle(TypographyToken t) {
     final weight = t.fontWeight;
@@ -258,14 +258,12 @@ class ThemeExtensionEmitter implements TokenEmitter {
         'Color(0x${s.argb.toRadixString(16).toUpperCase().padLeft(8, '0')})',
     ];
     final shape = switch (t.kind) {
-      GradientKind.linear =>
-        'LinearGradient(begin: ${alignment(-x, -y)}, '
-            'end: ${alignment(x, y)}, ',
+      GradientKind.linear => 'LinearGradient(begin: ${alignment(-x, -y)}, '
+          'end: ${alignment(x, y)}, ',
       GradientKind.radial => 'RadialGradient(',
       // Flutter's sweep starts at three o'clock, CSS's at twelve.
-      GradientKind.sweep =>
-        'SweepGradient(transform: '
-            'GradientRotation(${_round((t.angle - 90) * math.pi / 180)}), ',
+      GradientKind.sweep => 'SweepGradient(transform: '
+          'GradientRotation(${_round((t.angle - 90) * math.pi / 180)}), ',
     };
     return '${shape}colors: <Color>[${colors.join(', ')}], '
         'stops: <double>[${t.stops.map((s) => s.position).join(', ')}])';
@@ -295,25 +293,26 @@ class ThemeExtensionEmitter implements TokenEmitter {
   /// The expression of every token of [tokens] by key, for a theme to look
   /// its values up against the default theme's fields.
   Map<String, String> _literalsOf(TokenSet tokens) => {
-    for (final category in tokens.categories)
-      for (final token in category.tokens)
-        'c:${category.name}/${token.name}': 'Color(${token.hexLiteral})',
-    for (final t in tokens.spacings) 'spacing:${t.name}': _literal(t),
-    for (final t in tokens.typographies) 'typography:${t.name}': _literal(t),
-    for (final t in tokens.shadows) 'shadow:${t.name}': _literal(t),
-    for (final t in tokens.gradients)
-      '${_gradientField(t.kind).name}:${t.name}': _literal(t),
-    for (final t in tokens.borders) 'border:${t.name}': _literal(t),
-    for (final t in tokens.durations) 'duration:${t.name}': _literal(t),
-    for (final t in tokens.easings) 'easing:${t.name}': _literal(t),
-    for (final t in tokens.opacities) 'opacity:${t.name}': _literal(t),
-  };
+        for (final category in tokens.categories)
+          for (final token in category.tokens)
+            'c:${category.name}/${token.name}': 'Color(${token.hexLiteral})',
+        for (final t in tokens.spacings) 'spacing:${t.name}': _literal(t),
+        for (final t in tokens.typographies)
+          'typography:${t.name}': _literal(t),
+        for (final t in tokens.shadows) 'shadow:${t.name}': _literal(t),
+        for (final t in tokens.gradients)
+          '${_gradientField(t.kind).name}:${t.name}': _literal(t),
+        for (final t in tokens.borders) 'border:${t.name}': _literal(t),
+        for (final t in tokens.durations) 'duration:${t.name}': _literal(t),
+        for (final t in tokens.easings) 'easing:${t.name}': _literal(t),
+        for (final t in tokens.opacities) 'opacity:${t.name}': _literal(t),
+      };
 
   static _FieldKind _gradientField(GradientKind kind) => switch (kind) {
-    GradientKind.linear => _FieldKind.gradient,
-    GradientKind.radial => _FieldKind.radialGradient,
-    GradientKind.sweep => _FieldKind.sweepGradient,
-  };
+        GradientKind.linear => _FieldKind.gradient,
+        GradientKind.radial => _FieldKind.radialGradient,
+        GradientKind.sweep => _FieldKind.sweepGradient,
+      };
 
   void _writeClass(
     StringBuffer buffer, {
@@ -446,21 +445,20 @@ enum _FieldKind {
 
   /// The expression interpolating field [n] with the same field of `other`.
   String lerp(String n) => switch (this) {
-    color => 'Color.lerp($n, other.$n, t)!',
-    spacing => '$n + (other.$n - $n) * t',
-    typography => 'TextStyle.lerp($n, other.$n, t)!',
-    shadow => 'BoxShadow.lerpList($n, other.$n, t)!',
-    gradient => 'LinearGradient.lerp($n, other.$n, t)!',
-    radialGradient => 'RadialGradient.lerp($n, other.$n, t)!',
-    sweepGradient => 'SweepGradient.lerp($n, other.$n, t)!',
-    border => 'BorderSide.lerp($n, other.$n, t)',
-    duration =>
-      'Duration(microseconds: ($n.inMicroseconds + '
-          '(other.$n - $n).inMicroseconds * t).round())',
-    // A curve has no meaningful in-between; switch at the halfway point.
-    easing => 't < 0.5 ? $n : other.$n',
-    opacity => '$n + (other.$n - $n) * t',
-  };
+        color => 'Color.lerp($n, other.$n, t)!',
+        spacing => '$n + (other.$n - $n) * t',
+        typography => 'TextStyle.lerp($n, other.$n, t)!',
+        shadow => 'BoxShadow.lerpList($n, other.$n, t)!',
+        gradient => 'LinearGradient.lerp($n, other.$n, t)!',
+        radialGradient => 'RadialGradient.lerp($n, other.$n, t)!',
+        sweepGradient => 'SweepGradient.lerp($n, other.$n, t)!',
+        border => 'BorderSide.lerp($n, other.$n, t)',
+        duration => 'Duration(microseconds: ($n.inMicroseconds + '
+            '(other.$n - $n).inMicroseconds * t).round())',
+        // A curve has no meaningful in-between; switch at the halfway point.
+        easing => 't < 0.5 ? $n : other.$n',
+        opacity => '$n + (other.$n - $n) * t',
+      };
 }
 
 /// One token as it will be declared: the field name finally used, its type,

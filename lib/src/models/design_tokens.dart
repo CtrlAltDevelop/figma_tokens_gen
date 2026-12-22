@@ -107,13 +107,13 @@ class TypographyToken {
 
   @override
   int get hashCode => Object.hash(
-    name,
-    fontFamily,
-    fontSize,
-    fontWeight,
-    lineHeight,
-    letterSpacing,
-  );
+        name,
+        fontFamily,
+        fontSize,
+        fontWeight,
+        lineHeight,
+        letterSpacing,
+      );
 }
 
 /// One colour stop of a [GradientToken].

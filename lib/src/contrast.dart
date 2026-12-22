@@ -14,10 +14,9 @@ double contrastRatio(int foreground, int background) {
 
 int _over(int top, int bottom) {
   final alpha = ((top >> 24) & 0xFF) / 255;
-  int channel(int shift) =>
-      (((top >> shift) & 0xFF) * alpha +
-              ((bottom >> shift) & 0xFF) * (1 - alpha))
-          .round();
+  int channel(int shift) => (((top >> shift) & 0xFF) * alpha +
+          ((bottom >> shift) & 0xFF) * (1 - alpha))
+      .round();
   return 0xFF000000 | (channel(16) << 16) | (channel(8) << 8) | channel(0);
 }
 

@@ -4,12 +4,12 @@ import 'package:test/test.dart';
 TokenSet _tokens(List<TokenCategory> categories) => TokenSet(categories);
 
 TokenCategory _category(String name, Map<String, int> tokens) => TokenCategory(
-  name: name,
-  tokens: [
-    for (final entry in tokens.entries)
-      ColorToken(name: entry.key, argb: entry.value),
-  ],
-);
+      name: name,
+      tokens: [
+        for (final entry in tokens.entries)
+          ColorToken(name: entry.key, argb: entry.value),
+      ],
+    );
 
 void main() {
   const emitter = ThemeExtensionEmitter();
