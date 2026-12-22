@@ -215,9 +215,8 @@ abstract final class Naming {
   /// reserved words both produce invalid Dart member names.
   static String _sanitise(String identifier) {
     if (identifier.isEmpty) return identifier;
-    final prefixed = _isDigit(identifier.codeUnitAt(0))
-        ? r'$' + identifier
-        : identifier;
+    final prefixed =
+        _isDigit(identifier.codeUnitAt(0)) ? r'$' + identifier : identifier;
     return _reservedWords.contains(prefixed) ? '${prefixed}_' : prefixed;
   }
 }

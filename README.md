@@ -1,17 +1,23 @@
 # figma_tokens_gen
 
-**▶ [Live playground](https://ctrlaltdevelop.github.io/figma_tokens_gen/)** — paste your own export and see the swatches and
+<p align="center">
+  <a href="https://ctrlaltdev.me/figma_tokens_gen/">
+    <img src="https://img.shields.io/badge/%E2%96%B6_LIVE_PLAYGROUND-Try_it_in_your_browser-0175C2?style=for-the-badge&logo=dart&logoColor=white&labelColor=0F172A" alt="Live playground: try it in your browser" height="44">
+  </a>
+</p>
+
+Paste your own export and see the swatches and
 the Dart file it generates, without installing anything.
 
 [![pub package](https://img.shields.io/pub/v/figma_tokens_gen.svg)](https://pub.dev/packages/figma_tokens_gen)
 [![pub points](https://img.shields.io/pub/points/figma_tokens_gen)](https://pub.dev/packages/figma_tokens_gen/score)
-[![CI](https://github.com/CtrlAltDevelop/figma_tokens_gen/actions/workflows/ci.yml/badge.svg)](https://github.com/CtrlAltDevelop/figma_tokens_gen/actions/workflows/ci.yml)
-[![license: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
-[![live demo](https://img.shields.io/badge/demo-live-brightgreen)](https://ctrlaltdevelop.github.io/figma_tokens_gen/)
-[![pub likes](https://img.shields.io/pub/likes/figma_tokens_gen)](https://pub.dev/packages/figma_tokens_gen)
-[![Dart](https://img.shields.io/badge/dart-%5E3.12.0-0175C2?logo=dart&logoColor=white)](https://dart.dev)
-[![Flutter](https://img.shields.io/badge/flutter-%E2%89%A53.44.0-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
-[![last commit](https://img.shields.io/github/last-commit/CtrlAltDevelop/figma_tokens_gen)](https://github.com/CtrlAltDevelop/figma_tokens_gen/commits/main)
+[![pub likes](https://img.shields.io/pub/likes/figma_tokens_gen)](https://pub.dev/packages/figma_tokens_gen/score)
+[![CI](https://github.com/CtrlAltDevelop/figma_tokens_gen/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/CtrlAltDevelop/figma_tokens_gen/actions/workflows/ci.yml?query=branch%3Amain)
+[![license: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](https://github.com/CtrlAltDevelop/figma_tokens_gen/blob/main/LICENSE)
+[![live playground](https://img.shields.io/badge/playground-live-brightgreen)](https://ctrlaltdev.me/figma_tokens_gen/)
+[![Dart](https://img.shields.io/badge/Dart-%5E3.4-0175C2?logo=dart&logoColor=white)](https://dart.dev)
+[![Flutter](https://img.shields.io/badge/Flutter-%E2%89%A53.44.0-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
+[![last commit](https://img.shields.io/github/last-commit/CtrlAltDevelop/figma_tokens_gen/main)](https://github.com/CtrlAltDevelop/figma_tokens_gen/commits/main)
 
 Generate Flutter `Color` constants and palette maps from Figma design-token
 JSON exports.
@@ -31,8 +37,8 @@ light and dark — see [ThemeExtension output](#themeextension-output).
 
 | | Version |
 | --- | --- |
-| Dart SDK | 3.12.0 or newer |
-| Flutter (for the generated code) | 3.44.0 or newer |
+| Dart SDK | 3.4.0 or newer |
+| Flutter (for the generated code) | 3.44.0 or newer with the default `material_ui` import; 3.22.0 or newer with `--material-import package:flutter/material.dart` |
 
 Flutter 3.44 moved the Material widgets into their own
 [`material_ui`](https://pub.dev/packages/material_ui) package, so that is what
@@ -400,6 +406,65 @@ From code, `TokenReport.of(tokens)` gives `isClean`, `countsByKind`, `toText()`
 and `toJson()`; each `TokenSet.issues` entry is a `TokenIssue` with a `kind`,
 the `token` and the message.
 
+## More emitters
+
+`--emitter` also takes:
+
+| Value | Writes | Class |
+| --- | --- | --- |
+| `material` | `app_theme.dart`: a `ColorScheme` and `ThemeData` per theme | `MaterialThemeEmitter` |
+| `css` | `tokens.css`: custom properties on `:root`, themes as `[data-theme="name"]` | `CssVariablesEmitter` |
+| `json` | `tokens.json`: a manifest of resolved tokens | `JsonManifestEmitter` |
+
+For `material`, a colour named after a `ColorScheme` role (`primary`,
+`on-primary`) fills it; Material derives the rest from `primary`. A theme with
+`dark` in its name is a dark scheme.
+
+## Filtering categories
+
+`--include color,space` generates only those categories, `--exclude motion`
+leaves some out. Aliases into an excluded category still resolve. In code:
+`tokens.filterCategories(include: {'color'})`.
+
+## Config file
+
+Options can live in `figma_tokens_gen.yaml` (or `--config path`), keyed by
+their long names. Command-line options win; paths are relative to the working
+directory.
+
+```yaml
+input: tokens
+emitter: theme-extension
+exclude: [motion]
+theme:
+  dark: tokens-dark
+contrast: true
+```
+
+This is a small subset of YAML: `key: value`, lists, and one level of map.
+
+## Gradients, modifiers and expressions
+
+- `radialGradient` and `sweepGradient` types, or a `"type": "radial"` /
+  `"sweep"` (`"conic"`) inside a gradient value, give `RadialGradient` and
+  `SweepGradient`. A theme cannot change a gradient's shape.
+- `--color-modifiers` (`TokenParser(applyColorModifiers: true)`) applies Tokens
+  Studio `lighten`, `darken`, `mix` (`srgb`) and `alpha`; `lighten` and
+  `darken` also work in `hsl`. Other spaces are reported and skipped.
+- Dimension values may be arithmetic: `"{space.base} * 2 + 1px"`, with
+  `+ - * /` and parentheses.
+
+## Contrast and diff
+
+```sh
+dart run figma_tokens_gen --contrast --strict          # onX on X, WCAG 4.5:1
+dart run figma_tokens_gen --contrast-pair color/text=color/page --min-contrast 7
+dart run figma_tokens_gen --diff previous-tokens       # added, removed, changed
+```
+
+`--diff` compares the default theme. In code: `checkContrast(tokens)` and
+`TokenDiff.between(before, after)`.
+
 ## Multiple files
 
 When `--input` is a directory, every `.json` file under it is read in sorted
@@ -457,7 +522,7 @@ final source = const DartColorsEmitter().emit(tokens);
 ```
 
 That is what the [live
-playground](https://ctrlaltdevelop.github.io/figma_tokens_gen/) runs: the real
+playground](https://ctrlaltdev.me/figma_tokens_gen/) runs: the real
 parser and emitter, compiled to JavaScript.
 
 To generate something the two built-in emitters do not — CSS variables,
@@ -516,7 +581,7 @@ dart analyze
 dart test
 ```
 
-The [live playground](https://ctrlaltdevelop.github.io/figma_tokens_gen/) is a
+The [live playground](https://ctrlaltdev.me/figma_tokens_gen/) is a
 Flutter web app in [`demo/`](demo), deployed to GitHub Pages on every push to
 `main`. It is a package of its own, excluded from the published archive:
 

@@ -90,7 +90,7 @@ class TokenSet {
   /// Text styles (`$type` typography).
   final List<TypographyToken> typographies;
 
-  /// Linear gradients (`$type` gradient).
+  /// Gradients (`$type` gradient, radialGradient or sweepGradient).
   final List<GradientToken> gradients;
 
   /// Borders and strokes (`$type` border or stroke).
@@ -141,17 +141,17 @@ class TokenSet {
 
   /// A copy of this set carrying [themes].
   TokenSet withThemes(Map<String, TokenSet> themes) => TokenSet(
-    categories,
-    warnings: warnings,
-    spacings: spacings,
-    shadows: shadows,
-    typographies: typographies,
-    gradients: gradients,
-    borders: borders,
-    durations: durations,
-    easings: easings,
-    opacities: opacities,
-    themes: themes,
-    issues: issues,
-  );
+        categories,
+        warnings: warnings,
+        spacings: spacings,
+        shadows: shadows,
+        typographies: typographies,
+        gradients: gradients,
+        borders: borders,
+        durations: durations,
+        easings: easings,
+        opacities: opacities,
+        themes: themes,
+        issues: issues,
+      );
 }

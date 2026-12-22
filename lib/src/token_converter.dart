@@ -5,7 +5,9 @@ import 'package:path/path.dart' as p;
 import 'emitter/dart_colors_emitter.dart';
 import 'emitter/token_emitter.dart';
 import 'models/color_token.dart';
+import 'token_filter.dart';
 import 'token_parser.dart';
+import 'token_report.dart';
 
 /// The outcome of a conversion run.
 class ConversionResult {
@@ -37,8 +39,13 @@ class ConversionResult {
   int get colorCount => tokens.colorCount;
   int get categoryCount => tokens.categories.length;
 
-  /// Tokens that were understood but skipped — see [TokenSet.warnings].
-  List<String> get warnings => tokens.warnings;
+  /// Tokens that were understood but skipped — see [TokenSet.warnings] —
+  /// including those only a theme skipped, prefixed with `[theme]`.
+  List<String> get warnings => [
+        ...tokens.warnings,
+        for (final issue in TokenReport.of(tokens).issues)
+          if (issue.theme != null) '[${issue.theme}] ${issue.message}',
+      ];
 }
 
 /// Thrown when a run cannot produce output.
@@ -63,8 +70,8 @@ class TokenConverter {
     TokenParser? parser,
     TokenEmitter? emitter,
     this.incremental = true,
-  }) : _parser = parser ?? const TokenParser(),
-       _emitter = emitter ?? const DartColorsEmitter();
+  })  : _parser = parser ?? const TokenParser(),
+        _emitter = emitter ?? const DartColorsEmitter();
 
   final TokenParser _parser;
   final TokenEmitter _emitter;
@@ -96,7 +103,61 @@ class TokenConverter {
     required String outputPath,
     bool checkOnly = false,
     Map<String, String> themePaths = const {},
+    Set<String> includeCategories = const {},
+    Set<String> excludeCategories = const {},
   }) async {
+    final read = await _read(inputPath, themePaths);
+    final files = read.files;
+    final reparsed = read.reparsed;
+    final tokens = read.tokens.filterCategories(
+      include: includeCategories,
+      exclude: excludeCategories,
+    );
+    if (tokens.isEmpty) {
+      throw ConversionException(
+        'Parsed ${files.length} file(s) but found no colour tokens. '
+        'Check that values are under a "\$value" or "value" key'
+        '${includeCategories.isEmpty && excludeCategories.isEmpty ? '' : ', '
+            'and the include and exclude filters'}.'
+        '${tokens.warnings.isEmpty ? '' : '\n${tokens.warnings.join('\n')}'}',
+      );
+    }
+    final outputFile = File(p.join(outputPath, _emitter.fileName));
+    final source = _emitter.emit(tokens);
+    var stale = false;
+    if (checkOnly) {
+      stale = !outputFile.existsSync() ||
+          !_matches(await outputFile.readAsString(), source);
+    } else {
+      await Directory(outputPath).create(recursive: true);
+      // Left alone when identical: a rewrite bumps the mtime, which wakes
+      // the analyzer and hot reload for nothing, most often under --watch.
+      final unchanged =
+          outputFile.existsSync() && await outputFile.readAsString() == source;
+      if (!unchanged) await outputFile.writeAsString(source);
+    }
+
+    return ConversionResult(
+      inputFiles: files.map((f) => f.path).toList(growable: false),
+      outputFile: outputFile.path,
+      tokens: tokens,
+      isStale: stale,
+      reparsedFiles: reparsed.length,
+    );
+  }
+
+  /// Reads and parses [inputPath] and [themePaths] without generating
+  /// anything, for callers that want the tokens themselves — a diff, a check.
+  Future<TokenSet> load(
+    String inputPath, {
+    Map<String, String> themePaths = const {},
+  }) async =>
+      (await _read(inputPath, themePaths)).tokens;
+
+  Future<({List<File> files, Set<String> reparsed, TokenSet tokens})> _read(
+    String inputPath,
+    Map<String, String> themePaths,
+  ) async {
     final files = _collectInputFiles(inputPath);
     if (files.isEmpty) {
       throw ConversionException('No .json token files found in "$inputPath".');
@@ -119,39 +180,12 @@ class TokenConverter {
       ...themeFiles.values.expand((list) => list.map((f) => f.path)),
     });
 
-    final tokens = themes.isEmpty
-        ? _parser.parseDocuments(base)
-        : _parser.parseThemes(base, themes);
-    if (tokens.isEmpty) {
-      throw ConversionException(
-        'Parsed ${files.length} file(s) but found no colour tokens. '
-        'Check that values are under a "\$value" or "value" key.'
-        '${tokens.warnings.isEmpty ? '' : '\n${tokens.warnings.join('\n')}'}',
-      );
-    }
-
-    final outputFile = File(p.join(outputPath, _emitter.fileName));
-    final source = _emitter.emit(tokens);
-    var stale = false;
-    if (checkOnly) {
-      stale =
-          !outputFile.existsSync() ||
-          _significant(await outputFile.readAsString()) != _significant(source);
-    } else {
-      await Directory(outputPath).create(recursive: true);
-      // Left alone when identical: a rewrite bumps the mtime, which wakes
-      // the analyzer and hot reload for nothing, most often under --watch.
-      final unchanged =
-          outputFile.existsSync() && await outputFile.readAsString() == source;
-      if (!unchanged) await outputFile.writeAsString(source);
-    }
-
-    return ConversionResult(
-      inputFiles: files.map((f) => f.path).toList(growable: false),
-      outputFile: outputFile.path,
-      tokens: tokens,
-      isStale: stale,
-      reparsedFiles: reparsed.length,
+    return (
+      files: files,
+      reparsed: reparsed,
+      tokens: themes.isEmpty
+          ? _parser.parseDocuments(base)
+          : _parser.parseThemes(base, themes),
     );
   }
 
@@ -199,9 +233,25 @@ class TokenConverter {
     return files;
   }
 
+  /// Whether the file on disk says what [source] does. Only Dart is
+  /// reformatted after generation; anything else differs if its text does.
+  bool _matches(String onDisk, String source) =>
+      _emitter.fileName.endsWith('.dart')
+          ? _significant(onDisk) == _significant(source)
+          : onDisk.replaceAll('\r\n', '\n') == source;
+
   /// [source] without what a formatter may change: whitespace and commas.
-  static String _significant(String source) =>
-      source.replaceAll(RegExp(r'[\s,]+'), '');
+  /// String literals are kept as they are: a formatter never edits those.
+  static String _significant(String source) => source.replaceAllMapped(
+        _formatting,
+        (match) => match[1] ?? match[2]?.replaceAll(RegExp(r'\s+'), '') ?? '',
+      );
+
+  /// A string literal, a comment (matched so an apostrophe in one does not
+  /// open a string), or what a formatter may change.
+  static final RegExp _formatting = RegExp(
+    r"""('(?:\\.|[^'\\\n])*')|(//[^\n]*)|[\s,]+""",
+  );
 
   List<File> _collectInputFiles(String inputPath) {
     final asFile = File(inputPath);
@@ -212,16 +262,15 @@ class TokenConverter {
       throw ConversionException('Input path not found: "$inputPath".');
     }
 
-    final files =
-        directory
-            .listSync(recursive: true, followLinks: false)
-            .whereType<File>()
-            .where((file) => p.extension(file.path).toLowerCase() == '.json')
-            .where((file) => !_isMetadata(file))
-            .toList()
-          // Sorted so a repeated token name resolves deterministically rather
-          // than depending on filesystem enumeration order.
-          ..sort((a, b) => a.path.compareTo(b.path));
+    final files = directory
+        .listSync(recursive: true, followLinks: false)
+        .whereType<File>()
+        .where((file) => p.extension(file.path).toLowerCase() == '.json')
+        .where((file) => !_isMetadata(file))
+        .toList()
+      // Sorted so a repeated token name resolves deterministically rather
+      // than depending on filesystem enumeration order.
+      ..sort((a, b) => a.path.compareTo(b.path));
     return files;
   }
 

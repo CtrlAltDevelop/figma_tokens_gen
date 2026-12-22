@@ -1,7 +1,10 @@
 import 'dart:convert';
 
+import 'color_modifier.dart';
 import 'color_value_parser.dart';
 import 'design_value_parser.dart';
+import 'document_merge.dart';
+import 'math_expression.dart';
 import 'models/color_token.dart';
 import 'models/design_tokens.dart';
 
@@ -44,7 +47,14 @@ class TokenParser {
   const TokenParser({
     this.ignoredKeys = defaultIgnoredKeys,
     this.resolveAliases = true,
+    this.applyColorModifiers = false,
   });
+
+  /// Whether Tokens Studio colour modifiers (`lighten`, `darken`, `mix`,
+  /// `alpha` under `$extensions.studio.tokens.modify`) are applied. Off by
+  /// default, which emits the unmodified colour. A modifier that cannot be
+  /// applied skips the token and reports it.
+  final bool applyColorModifiers;
 
   /// Top-level keys that carry plugin metadata rather than design tokens.
   static const Set<String> defaultIgnoredKeys = {
@@ -86,10 +96,17 @@ class TokenParser {
   TokenSet parseThemes(
     List<Map<String, Object?>> base,
     Map<String, List<Map<String, Object?>>> themes,
-  ) => parseDocuments(base).withThemes({
-    for (final entry in themes.entries)
-      entry.key: parseDocuments([...base, ...entry.value]),
-  });
+  ) {
+    // Merged once; every theme is laid over this without copying it again.
+    final merged = <String, Object?>{};
+    for (final document in base) {
+      mergeInto(merged, document);
+    }
+    return _resolve(merged).withThemes({
+      for (final entry in themes.entries)
+        entry.key: _resolve(entry.value.fold(merged, overlay)),
+    });
+  }
 
   /// Decodes one document without interpreting it, for callers that want to
   /// hand several to [parseDocuments] at once.
@@ -130,7 +147,7 @@ class TokenParser {
 
     final merged = <String, Object?>{};
     for (final document in list) {
-      _mergeInto(merged, document);
+      mergeInto(merged, document);
     }
     return _resolve(merged);
   }
@@ -166,43 +183,6 @@ class TokenParser {
 
   // --- structure -----------------------------------------------------------
 
-  /// Deep-merges [source] into [target], copying every map it takes so the
-  /// caller's document is never aliased into the result — [parseDocuments]
-  /// promises not to modify its inputs.
-  void _mergeInto(Map<String, Object?> target, Map<String, Object?> source) {
-    for (final entry in source.entries) {
-      final existing = target[entry.key];
-      final incoming = entry.value;
-      if (_isGroup(existing) && _isGroup(incoming)) {
-        _mergeInto(_asMap(existing)!, _asMap(incoming)!);
-      } else {
-        target[entry.key] = _copy(incoming);
-      }
-    }
-  }
-
-  static Object? _copy(Object? value) {
-    final map = _asMap(value);
-    if (map == null) return value;
-    return <String, Object?>{
-      for (final entry in map.entries) entry.key: _copy(entry.value),
-    };
-  }
-
-  static Map<String, Object?>? _asMap(Object? value) =>
-      value is Map<String, Object?> ? value : null;
-
-  /// Whether a node holds child tokens rather than a value of its own.
-  ///
-  /// A bare colour map (`{"hex": …}`, `{"r": …}`) is a value, not a group,
-  /// even though it carries neither wrapper key.
-  static bool _isGroup(Object? value) {
-    final map = _asMap(value);
-    if (map == null) return false;
-    if (map.containsKey(r'$value') || map.containsKey('value')) return false;
-    return ColorValueParser.parse(map) == null;
-  }
-
   TokenSet _resolve(Map<String, Object?> document) {
     final sink = _Sink();
     final categories = <TokenCategory>[];
@@ -218,7 +198,7 @@ class TokenParser {
       }
       if (value is! Map<String, Object?>) continue;
 
-      if (!_isGroup(value)) {
+      if (!isGroup(value)) {
         // A token at the root has no category to prefix its name with, which
         // is the one shape this generator cannot name. Say so rather than
         // dropping it silently.
@@ -288,9 +268,9 @@ class TokenParser {
       if (ignoredKeys.contains(entry.key)) continue;
       final childPath = [...path, entry.key];
 
-      if (_isGroup(entry.value)) {
+      if (isGroup(entry.value)) {
         _collect(
-          group: _asMap(entry.value)!,
+          group: asMap(entry.value)!,
           path: childPath,
           root: root,
           inheritedType: groupType,
@@ -346,10 +326,13 @@ class TokenParser {
     var node = entry;
     var inherited = inheritedType;
     final visited = <String>{};
+    final modifiers = <Map<String, Object?>>[];
 
     for (var hop = 0; hop <= maxAliasHops; hop++) {
-      final type = _typeOf(node) ?? inherited;
+      final type = typeOf(node) ?? inherited;
       if (!_isColourType(type)) return null;
+      final modifier = applyColorModifiers ? modifierOf(node) : null;
+      if (modifier != null) modifiers.add(modifier);
 
       final raw = _unwrap(node);
       final reference = _referenceOf(raw);
@@ -366,7 +349,8 @@ class TokenParser {
             'be read as one. It was skipped.',
           );
         }
-        return argb;
+        if (argb == null) return null;
+        return _modified(argb, modifiers, root: root, label: label, sink: sink);
       }
 
       if (!visited.add(reference)) {
@@ -390,7 +374,7 @@ class TokenParser {
         );
         return null;
       }
-      if (_isGroup(target)) {
+      if (isGroup(target)) {
         sink.issue(
           TokenIssueKind.referenceToGroup,
           label,
@@ -412,6 +396,91 @@ class TokenParser {
     return null;
   }
 
+  /// [argb] with [modifiers] applied, the one nearest the value first.
+  int? _modified(
+    int argb,
+    List<Map<String, Object?>> modifiers, {
+    required Map<String, Object?> root,
+    required String label,
+    required _Sink sink,
+  }) {
+    Object? deref(Object? value) => _follow(
+          value,
+          inheritedType: null,
+          root: root,
+          label: label,
+          sink: sink,
+        )?.raw;
+
+    var result = argb;
+    for (final modifier in modifiers.reversed) {
+      final raw = deref(modifier['value']);
+      final amount =
+          raw is num ? raw.toDouble() : double.tryParse('$raw'.trim());
+      final next = amount == null || !amount.isFinite
+          ? null
+          : modifyColor(
+              result,
+              type: '${modifier['type']}',
+              amount: amount,
+              space: '${modifier['space'] ?? 'srgb'}',
+              other: ColorValueParser.parse(deref(modifier['color'])),
+            );
+      if (next == null) {
+        sink.issue(
+          TokenIssueKind.invalidValue,
+          label,
+          'Token "$label" has a colour modifier that could not be applied '
+          '(${modifier['type']} in ${modifier['space'] ?? 'srgb'}). '
+          'It was skipped.',
+        );
+        return null;
+      }
+      result = next;
+    }
+    return result;
+  }
+
+  // --- expressions ----------------------------------------------------------
+
+  static final RegExp _operator = RegExp(r'[-+*/({]');
+
+  /// [raw] worked out if it is an arithmetic expression, unchanged if it is a
+  /// plain value, and `null` if it names something that is not a number.
+  double? _dimensionOf(
+    Object? raw, {
+    required Map<String, Object?> root,
+    required String label,
+    required _Sink sink,
+    Set<String> visiting = const {},
+  }) {
+    final plain = DesignValueParser.dimension(raw);
+    if (plain != null || raw is! String || !raw.contains(_operator)) {
+      return plain;
+    }
+    return evaluateExpression(raw, (term) {
+      final reference = _referenceOf(term);
+      if (reference == null) return DesignValueParser.dimension(term);
+      if (visiting.contains(reference) || visiting.length >= maxAliasHops) {
+        return null;
+      }
+      final found = _follow(
+        term,
+        inheritedType: null,
+        root: root,
+        label: label,
+        sink: sink,
+      );
+      return _dimensionOf(
+        found?.raw,
+        root: root,
+        label: label,
+        sink: sink,
+        visiting: {...visiting, reference},
+      );
+    });
+  }
+
   // --- spacing, typography and shadow ---------------------------------------
 
   static const Set<String> _spacingTypes = {
@@ -424,7 +493,12 @@ class TokenParser {
   static const Set<String> _shadowTypes = {'shadow', 'boxshadow'};
   static const Set<String> _easingTypes = {'cubicbezier', 'easing'};
   static const Set<String> _borderTypes = {'border', 'stroke'};
-  static const Set<String> _gradientTypes = {'gradient', 'lineargradient'};
+  static const Map<String, GradientKind> _gradientTypes = {
+    'gradient': GradientKind.linear,
+    'lineargradient': GradientKind.linear,
+    'radialgradient': GradientKind.radial,
+    'sweepgradient': GradientKind.sweep,
+  };
 
   /// Handles a token whose type is not colour, if it is one of the kinds
   /// this parser reads. Returns whether it took the token.
@@ -435,7 +509,7 @@ class TokenParser {
     required String label,
     required _Sink sink,
   }) {
-    var type = _typeOf(entry) ?? inheritedType;
+    var type = typeOf(entry) ?? inheritedType;
     // An alias with no type of its own takes the type of what it names.
     if (type == null && _referenceOf(_unwrap(entry)) != null) {
       type = _follow(
@@ -449,14 +523,13 @@ class TokenParser {
     final kind = type?.trim().toLowerCase();
     final isSpacing = _spacingTypes.contains(kind);
     final isShadow = _shadowTypes.contains(kind);
-    final isGradient = _gradientTypes.contains(kind);
+    final isGradient = _gradientTypes.containsKey(kind);
     final isBorder = _borderTypes.contains(kind);
     final isDuration = kind == 'duration';
     final isOpacity = kind == 'opacity';
     final isEasing = _easingTypes.contains(kind);
     final isTypography = kind == 'typography';
-    final known =
-        isSpacing ||
+    final known = isSpacing ||
         isShadow ||
         isTypography ||
         isGradient ||
@@ -475,16 +548,31 @@ class TokenParser {
     );
     if (found == null) return true;
 
-    Object? deref(Object? value) => _follow(
-      value,
-      inheritedType: null,
-      root: root,
-      label: label,
-      sink: sink,
-    )?.raw;
+    // A field of a composite may be an expression too; a plain value, or a
+    // string that is not arithmetic (a font name), is left as it is.
+    Object? deref(Object? value) {
+      final raw = _follow(
+        value,
+        inheritedType: null,
+        root: root,
+        label: label,
+        sink: sink,
+      )?.raw;
+      if (raw is! String ||
+          !raw.contains(_operator) ||
+          DesignValueParser.dimension(raw) != null) {
+        return raw;
+      }
+      return _dimensionOf(raw, root: root, label: label, sink: sink) ?? raw;
+    }
 
     if (isSpacing) {
-      final value = DesignValueParser.dimension(found.raw);
+      final value = _dimensionOf(
+        found.raw,
+        root: root,
+        label: label,
+        sink: sink,
+      );
       if (value != null) {
         sink.spacings.add(SpacingToken(name: label, value: value));
         return true;
@@ -516,11 +604,16 @@ class TokenParser {
         return true;
       }
     } else if (isGradient) {
-      final gradient = DesignValueParser.gradient(found.raw, deref);
+      final gradient = DesignValueParser.gradient(
+        found.raw,
+        deref,
+        kind: _gradientTypes[kind]!,
+      );
       if (gradient != null) {
         sink.gradients.add(
           GradientToken(
             name: label,
+            kind: gradient.kind,
             angle: gradient.angle,
             stops: gradient.stops,
           ),
@@ -534,7 +627,7 @@ class TokenParser {
         return true;
       }
     } else {
-      final token = _typography(found.raw, label, deref);
+      final token = DesignValueParser.typography(found.raw, label, deref);
       if (token != null) {
         sink.typographies.add(token);
         return true;
@@ -547,45 +640,6 @@ class TokenParser {
       'as one. It was skipped.',
     );
     return true;
-  }
-
-  static TypographyToken? _typography(
-    Object? raw,
-    String label,
-    Object? Function(Object?) deref,
-  ) {
-    if (raw is! Map<String, Object?>) return null;
-    Object? field(String key) => raw.containsKey(key) ? deref(raw[key]) : null;
-
-    final family = field('fontFamily');
-    final fontSize = field('fontSize');
-    final weight = field('fontWeight');
-    final lineHeight = field('lineHeight');
-    final spacing = field('letterSpacing');
-    final size = DesignValueParser.dimension(fontSize);
-    final height = DesignValueParser.lineHeight(lineHeight, fontSize: size);
-    final letters = DesignValueParser.dimension(spacing);
-    final familyName = family is List ? family.firstOrNull : family;
-
-    // A part that is present but unreadable fails the style: a style with its
-    // size silently missing would render at the default size.
-    if ((fontSize != null && size == null) ||
-        (weight != null && DesignValueParser.fontWeight(weight) == null) ||
-        (lineHeight != null && height == null) ||
-        (spacing != null && letters == null) ||
-        (familyName != null && familyName is! String)) {
-      return null;
-    }
-    final parts = [family, fontSize, weight, lineHeight, spacing];
-    if (parts.every((part) => part == null)) return null;
-    return TypographyToken(
-      name: label,
-      fontFamily: familyName as String?,
-      fontSize: size,
-      fontWeight: DesignValueParser.fontWeight(weight),
-      lineHeight: height,
-      letterSpacing: letters,
-    );
   }
 
   /// Follows the alias chain from [entry] to the token that holds a value.
@@ -604,7 +658,7 @@ class TokenParser {
     var inherited = inheritedType;
     final visited = <String>{};
     for (var hop = 0; hop <= maxAliasHops; hop++) {
-      final type = _typeOf(node) ?? inherited;
+      final type = typeOf(node) ?? inherited;
       final raw = _unwrap(node);
       final reference = _referenceOf(raw);
       if (reference == null) return (raw: raw, type: type);
@@ -629,7 +683,7 @@ class TokenParser {
         );
         return null;
       }
-      if (_isGroup(target)) {
+      if (isGroup(target)) {
         sink?.issue(
           TokenIssueKind.referenceToGroup,
           label,
@@ -652,21 +706,11 @@ class TokenParser {
 
   /// Strips the DTCG or legacy wrapper from a token node, if it has one.
   static Object? _unwrap(Object? node) {
-    final map = _asMap(node);
+    final map = asMap(node);
     if (map == null) return node;
     if (map.containsKey(r'$value')) return map[r'$value'];
     if (map.containsKey('value')) return map['value'];
     return node;
-  }
-
-  /// The type a token node declares for itself, or `null` when it declares
-  /// none. Only a wrapper can: `$type`, or `type` in the legacy shape.
-  static String? _typeOf(Object? node) {
-    final map = _asMap(node);
-    if (map == null) return null;
-    if (!map.containsKey(r'$value') && !map.containsKey('value')) return null;
-    final type = map[r'$type'] ?? map['type'];
-    return type is String ? type : null;
   }
 
   /// The `$type` a group declares for the tokens below it, if any.
@@ -692,19 +736,23 @@ class TokenParser {
   /// Walks [reference] — dot- or slash-separated — down from the document
   /// root. Returns the node it names along with the `$type` its enclosing
   /// groups declare, or `null` if the path does not exist.
+  ///
+  /// A name may itself contain a dot (`space.0.5`), so when the shortest
+  /// segment leads nowhere, longer ones are tried.
   static ({Object? node, String? inheritedType})? _lookup(
-    Map<String, Object?> root,
-    String reference,
-  ) {
-    Object? node = root;
-    String? inheritedType;
-    for (final segment in reference.split(_referenceSeparator)) {
-      final map = _asMap(node);
-      if (map == null || !map.containsKey(segment)) return null;
-      inheritedType = _groupType(map) ?? inheritedType;
-      node = map[segment];
+    Map<String, Object?> node,
+    String reference, [
+    String? inheritedType,
+  ]) {
+    final type = _groupType(node) ?? inheritedType;
+    for (final separator in _referenceSeparator.allMatches(reference)) {
+      final child = asMap(node[reference.substring(0, separator.start)]);
+      if (child == null) continue;
+      final found = _lookup(child, reference.substring(separator.end), type);
+      if (found != null) return found;
     }
-    return (node: node, inheritedType: inheritedType);
+    if (!node.containsKey(reference)) return null;
+    return (node: node[reference], inheritedType: type);
   }
 }
 
@@ -725,9 +773,9 @@ class _Sink {
       issues.add(TokenIssue(kind: kind, token: token, message: message));
 
   void rootToken(String key) => issue(
-    TokenIssueKind.rootToken,
-    key,
-    'Token "$key" sits at the root of the document, outside any category, '
-    'and was skipped.',
-  );
+        TokenIssueKind.rootToken,
+        key,
+        'Token "$key" sits at the root of the document, outside any category, '
+        'and was skipped.',
+      );
 }

@@ -67,18 +67,18 @@ class TokenReport {
   /// A machine-readable report: `tokens`, a `summary` of counts by kind name,
   /// and every issue.
   Map<String, Object?> toJson() => {
-    'tokens': tokenCount,
-    'summary': {
-      for (final entry in countsByKind.entries) entry.key.name: entry.value,
-    },
-    'issues': [
-      for (final issue in issues)
-        {
-          'kind': issue.kind.name,
-          'token': issue.token,
-          if (issue.theme != null) 'theme': issue.theme,
-          'message': issue.message,
+        'tokens': tokenCount,
+        'summary': {
+          for (final entry in countsByKind.entries) entry.key.name: entry.value,
         },
-    ],
-  };
+        'issues': [
+          for (final issue in issues)
+            {
+              'kind': issue.kind.name,
+              'token': issue.token,
+              if (issue.theme != null) 'theme': issue.theme,
+              'message': issue.message,
+            },
+        ],
+      };
 }

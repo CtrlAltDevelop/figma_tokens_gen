@@ -31,8 +31,7 @@ void main() {
         expect(
           Naming.words('a&B'),
           ['aB'],
-          reason:
-              'the camel boundary reads the name as authored, where `a` is '
+          reason: 'the camel boundary reads the name as authored, where `a` is '
               'followed by `&`, not by `B`',
         );
       },
@@ -45,10 +44,13 @@ void main() {
 
     test('keeps the characters a Dart identifier allows', () {
       expect(Naming.words(r'a$b'), [r'a$b']);
-      expect(Naming.words('a_b'), [
-        'a',
-        'b',
-      ], reason: 'an underscore separates words even though Dart allows it');
+      expect(
+          Naming.words('a_b'),
+          [
+            'a',
+            'b',
+          ],
+          reason: 'an underscore separates words even though Dart allows it');
     });
 
     test('splits a digit-to-capital boundary, not letter-to-digit', () {

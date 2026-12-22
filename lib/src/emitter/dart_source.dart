@@ -11,8 +11,7 @@ const String materialUiImport = 'package:material_ui/material_ui.dart';
 const String flutterMaterialImport = 'package:flutter/material.dart';
 
 /// The doc comment a generated file opens with when the caller supplies none.
-const String defaultHeader =
-    'Colour tokens exported from Figma.\n'
+const String defaultHeader = 'Colour tokens exported from Figma.\n'
     '\n'
     'To update: change the token in Figma, re-export the JSON, then\n'
     'run the generator again. Editing this file by hand will be lost.';
@@ -79,7 +78,7 @@ bool _needsEscaping(String value) {
 /// here, deterministically, and the rename is called out in the output.
 String uniqueName(String candidate, Set<String> taken) {
   if (taken.add(candidate)) return candidate;
-  for (var suffix = 2; ; suffix++) {
+  for (var suffix = 2;; suffix++) {
     final variant = '$candidate$suffix';
     if (taken.add(variant)) return variant;
   }

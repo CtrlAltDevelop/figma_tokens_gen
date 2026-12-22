@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.5.0
+
+### Added
+
+- `css`, `json` and `material` emitters (`CssVariablesEmitter`,
+  `JsonManifestEmitter`, `MaterialThemeEmitter`).
+- A `figma_tokens_gen.yaml` config file and `--config`.
+- `--include` / `--exclude` category filters.
+- Radial and sweep gradients; `GradientToken.kind`.
+- `--color-modifiers` for Tokens Studio colour modifiers (off by default).
+- Arithmetic in dimension tokens.
+- WCAG contrast check (`--contrast`, `checkContrast`).
+- Token diff (`--diff`, `TokenDiff`).
+
+### Fixed
+
+- Warnings raised only by a theme are printed, and fail `--strict`.
+- A theme override without `$type` keeps the type of the token it overrides.
+- Aliases to names containing a dot resolve.
+- `--check` notices changes inside string literals.
+- `--watch` notices a temporary file renamed onto a token file.
+
+### Changed
+
+- The minimum Dart SDK is now 3.4 (was 3.12).
+- Themes are faster to parse: the base tokens are merged once.
+- Because of the fixes, `--strict` or `--check` may now fail where it passed,
+  and theme values that were ignored now reach the output.
+- A dimension written as arithmetic is now computed instead of skipped.
+
 ## 1.4.0
 
 ### Added

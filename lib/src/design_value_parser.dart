@@ -77,6 +77,47 @@ abstract final class DesignValueParser {
     return (fontSize == null || fontSize == 0) ? null : pixels / fontSize;
   }
 
+  /// A text style from a map of its parts, or `null` if it has none or one is
+  /// unreadable.
+  static TypographyToken? typography(
+    Object? raw,
+    String label,
+    Object? Function(Object?) deref,
+  ) {
+    if (raw is! Map<String, Object?>) return null;
+    Object? field(String key) => raw.containsKey(key) ? deref(raw[key]) : null;
+
+    final family = field('fontFamily');
+    final fontSize = field('fontSize');
+    final weight = field('fontWeight');
+    final lineHeight = field('lineHeight');
+    final spacing = field('letterSpacing');
+    final size = dimension(fontSize);
+    final height = DesignValueParser.lineHeight(lineHeight, fontSize: size);
+    final letters = dimension(spacing);
+    final familyName = family is List ? family.firstOrNull : family;
+
+    // A part that is present but unreadable fails the style: a style with its
+    // size silently missing would render at the default size.
+    if ((fontSize != null && size == null) ||
+        (weight != null && fontWeight(weight) == null) ||
+        (lineHeight != null && height == null) ||
+        (spacing != null && letters == null) ||
+        (familyName != null && familyName is! String)) {
+      return null;
+    }
+    final parts = [family, fontSize, weight, lineHeight, spacing];
+    if (parts.every((part) => part == null)) return null;
+    return TypographyToken(
+      name: label,
+      fontFamily: familyName as String?,
+      fontSize: size,
+      fontWeight: fontWeight(weight),
+      lineHeight: height,
+      letterSpacing: letters,
+    );
+  }
+
   /// A shadow value: one layer map, or a list of them. Each layer takes
   /// `x`/`offsetX`, `y`/`offsetY`, `blur`, `spread` and `color`; a layer
   /// without a readable colour, or with an unreadable number, fails the whole
@@ -117,20 +158,33 @@ abstract final class DesignValueParser {
   /// `color` and an optional `position` (0 to 1, or `"50%"`); with no
   /// positions the stops are spread evenly. Fewer than two stops, or any
   /// unreadable part, is `null`.
-  static ({double angle, List<GradientStop> stops})? gradient(
+  ///
+  /// The map's `type` (`linear`, `radial`, `sweep`, `angular` or `conic`)
+  /// overrides [kind], which comes from the token's declared type.
+  static ({double angle, GradientKind kind, List<GradientStop> stops})?
+      gradient(
     Object? raw,
-    Object? Function(Object?) deref,
-  ) {
+    Object? Function(Object?) deref, {
+    GradientKind kind = GradientKind.linear,
+  }) {
     final map = raw is Map<String, Object?> ? raw : null;
     final list = raw is List ? raw : map?['stops'];
     if (list is! List || list.length < 2) return null;
 
-    var angle = 180.0;
+    var shape = kind;
+    if (map != null && map['type'] != null) {
+      final named =
+          _gradientKinds['${deref(map['type'])}'.trim().toLowerCase()];
+      if (named == null) return null;
+      shape = named;
+    }
+
+    var angle = shape == GradientKind.linear ? 180.0 : 0.0;
     if (map != null && map['angle'] != null) {
       final text = '${deref(map['angle'])}'.trim().replaceAll(
-        RegExp('deg\$', caseSensitive: false),
-        '',
-      );
+            RegExp('deg\$', caseSensitive: false),
+            '',
+          );
       final parsed = double.tryParse(text);
       if (parsed == null) return null;
       angle = parsed;
@@ -152,6 +206,7 @@ abstract final class DesignValueParser {
     if (!spread && positions.any((p) => p == null)) return null;
     return (
       angle: angle,
+      kind: shape,
       stops: [
         for (var i = 0; i < colors.length; i++)
           GradientStop(
@@ -161,6 +216,14 @@ abstract final class DesignValueParser {
       ],
     );
   }
+
+  static const Map<String, GradientKind> _gradientKinds = {
+    'linear': GradientKind.linear,
+    'radial': GradientKind.radial,
+    'sweep': GradientKind.sweep,
+    'angular': GradientKind.sweep,
+    'conic': GradientKind.sweep,
+  };
 
   static final RegExp _time = RegExp(
     r'^(-?(?:\d+\.?\d*|\.\d+))\s*(ms|s)?$',

@@ -16,11 +16,19 @@
 library;
 
 export 'src/color_value_parser.dart';
+export 'src/config_file.dart';
+export 'src/contrast.dart';
+export 'src/emitter/css_variables_emitter.dart';
+export 'src/emitter/json_manifest_emitter.dart';
+export 'src/emitter/material_theme_emitter.dart';
 export 'src/emitter/dart_colors_emitter.dart';
 export 'src/emitter/theme_extension_emitter.dart';
 export 'src/emitter/token_emitter.dart';
 export 'src/models/color_token.dart';
+export 'src/flat_tokens.dart' show FlatToken, flattenTokens;
 export 'src/models/design_tokens.dart';
+export 'src/token_diff.dart';
+export 'src/token_filter.dart';
 export 'src/token_report.dart';
 export 'src/naming.dart';
 export 'src/token_parser.dart';
