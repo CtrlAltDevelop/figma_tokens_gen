@@ -406,6 +406,65 @@ From code, `TokenReport.of(tokens)` gives `isClean`, `countsByKind`, `toText()`
 and `toJson()`; each `TokenSet.issues` entry is a `TokenIssue` with a `kind`,
 the `token` and the message.
 
+## More emitters
+
+`--emitter` also takes:
+
+| Value | Writes | Class |
+| --- | --- | --- |
+| `material` | `app_theme.dart`: a `ColorScheme` and `ThemeData` per theme | `MaterialThemeEmitter` |
+| `css` | `tokens.css`: custom properties on `:root`, themes as `[data-theme="name"]` | `CssVariablesEmitter` |
+| `json` | `tokens.json`: a manifest of resolved tokens | `JsonManifestEmitter` |
+
+For `material`, a colour named after a `ColorScheme` role (`primary`,
+`on-primary`) fills it; Material derives the rest from `primary`. A theme with
+`dark` in its name is a dark scheme.
+
+## Filtering categories
+
+`--include color,space` generates only those categories, `--exclude motion`
+leaves some out. Aliases into an excluded category still resolve. In code:
+`tokens.filterCategories(include: {'color'})`.
+
+## Config file
+
+Options can live in `figma_tokens_gen.yaml` (or `--config path`), keyed by
+their long names. Command-line options win; paths are relative to the working
+directory.
+
+```yaml
+input: tokens
+emitter: theme-extension
+exclude: [motion]
+theme:
+  dark: tokens-dark
+contrast: true
+```
+
+This is a small subset of YAML: `key: value`, lists, and one level of map.
+
+## Gradients, modifiers and expressions
+
+- `radialGradient` and `sweepGradient` types, or a `"type": "radial"` /
+  `"sweep"` (`"conic"`) inside a gradient value, give `RadialGradient` and
+  `SweepGradient`. A theme cannot change a gradient's shape.
+- `--color-modifiers` (`TokenParser(applyColorModifiers: true)`) applies Tokens
+  Studio `lighten`, `darken`, `mix` (`srgb`) and `alpha`; `lighten` and
+  `darken` also work in `hsl`. Other spaces are reported and skipped.
+- Dimension values may be arithmetic: `"{space.base} * 2 + 1px"`, with
+  `+ - * /` and parentheses.
+
+## Contrast and diff
+
+```sh
+dart run figma_tokens_gen --contrast --strict          # onX on X, WCAG 4.5:1
+dart run figma_tokens_gen --contrast-pair color/text=color/page --min-contrast 7
+dart run figma_tokens_gen --diff previous-tokens       # added, removed, changed
+```
+
+`--diff` compares the default theme. In code: `checkContrast(tokens)` and
+`TokenDiff.between(before, after)`.
+
 ## Multiple files
 
 When `--input` is a directory, every `.json` file under it is read in sorted
