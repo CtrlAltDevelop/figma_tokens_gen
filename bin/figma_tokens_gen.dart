@@ -14,7 +14,10 @@ Future<void> main(List<String> arguments) async {
 
   final ArgResults args;
   try {
-    args = parser.parse(arguments);
+    args = _parseWithConfig(parser, arguments);
+  } on FileSystemException catch (e) {
+    _fail('${e.message} (${e.path})');
+    return;
   } on FormatException catch (e) {
     stderr.writeln(e.message);
     stderr.writeln();
@@ -51,7 +54,27 @@ Future<void> main(List<String> arguments) async {
     return;
   }
 
-  final converter = TokenConverter(emitter: _emitterFrom(args));
+  final List<(String, String)> contrastPairs;
+  final double minContrast;
+  try {
+    contrastPairs = [
+      for (final value in args.multiOption('contrast-pair')) _pairFrom(value),
+    ];
+    minContrast =
+        double.tryParse(args.option('min-contrast')!) ??
+        (throw const FormatException('--min-contrast expects a number.'));
+  } on FormatException catch (e) {
+    _fail(e.message);
+    return;
+  }
+
+  final tokenParser = TokenParser(
+    applyColorModifiers: args.flag('color-modifiers'),
+  );
+  final converter = TokenConverter(
+    parser: tokenParser,
+    emitter: _emitterFrom(args),
+  );
 
   Future<void> generate() => _generate(
     converter,
@@ -62,12 +85,82 @@ Future<void> main(List<String> arguments) async {
     strict: args.flag('strict'),
     themes: themes,
     reportPath: args.option('report'),
+    include: args.multiOption('include').toSet(),
+    exclude: args.multiOption('exclude').toSet(),
+    contrast: args.flag('contrast') || contrastPairs.isNotEmpty,
+    contrastPairs: contrastPairs,
+    minContrast: minContrast,
+    diffBase: args.option('diff'),
+    parser: tokenParser,
   );
 
   await generate();
   if (watch) {
     await _watch([input, ...themes.values], generate, quiet: quiet);
   }
+}
+
+/// The config file read when `--config` is not given.
+const _defaultConfig = 'figma_tokens_gen.yaml';
+
+/// [arguments] parsed, with the config file supplying every option the command
+/// line leaves out.
+ArgResults _parseWithConfig(ArgParser parser, List<String> arguments) {
+  final args = parser.parse(arguments);
+  final path = args.option('config');
+  if (args.flag('help') || args.flag('version')) return args;
+  if (path == null && !File(_defaultConfig).existsSync()) return args;
+  final config = parseConfig(File(path ?? _defaultConfig).readAsStringSync());
+  return parser.parse([...configArguments(parser, config, args), ...arguments]);
+}
+
+/// The settings of [config] that [given] does not override, as arguments.
+@visibleForTesting
+List<String> configArguments(
+  ArgParser parser,
+  Map<String, Object> config,
+  ArgResults given,
+) {
+  final out = <String>[];
+  for (final MapEntry(:key, :value) in config.entries) {
+    final option = parser.options[key];
+    if (option == null || const {'config', 'help', 'version'}.contains(key)) {
+      throw FormatException('Unknown config key "$key".');
+    }
+    if (given.wasParsed(key)) continue;
+    final Iterable<String>? values = switch (value) {
+      String() => [value],
+      List<String>() when option.isMultiple => value,
+      Map<String, String>() when key == 'theme' => [
+        for (final theme in value.entries) '${theme.key}=${theme.value}',
+      ],
+      _ => null,
+    };
+    if (values == null) {
+      throw FormatException('Config key "$key" has the wrong kind of value.');
+    }
+    if (!option.isFlag) {
+      out.addAll(values.map((v) => '--$key=$v'));
+    } else if (value == 'true') {
+      out.add('--$key');
+    } else if (value != 'false') {
+      throw FormatException('Config key "$key" expects true or false.');
+    } else if (option.negatable!) {
+      out.add('--no-$key');
+    }
+  }
+  return out;
+}
+
+/// Parses `--contrast-pair foreground=background`.
+(String, String) _pairFrom(String value) {
+  final parts = value.split('=');
+  if (parts.length != 2 || parts.any((part) => part.trim().isEmpty)) {
+    throw FormatException(
+      '--contrast-pair expects foreground=background, got "$value".',
+    );
+  }
+  return (parts[0].trim(), parts[1].trim());
 }
 
 /// Parses repeated `--theme name=path` options.
@@ -111,6 +204,17 @@ TokenEmitter _emitterFrom(ArgResults args) {
       fileName: fileName ?? ThemeExtensionEmitter.defaultFileName,
       materialImport: materialImport,
     ),
+    'css' => CssVariablesEmitter(
+      fileName: fileName ?? CssVariablesEmitter.defaultFileName,
+    ),
+    'json' => JsonManifestEmitter(
+      fileName: fileName ?? JsonManifestEmitter.defaultFileName,
+    ),
+    'material' => MaterialThemeEmitter(
+      className: className ?? MaterialThemeEmitter.defaultClassName,
+      fileName: fileName ?? MaterialThemeEmitter.defaultFileName,
+      materialImport: materialImport,
+    ),
     // Unreachable: the parser rejects anything outside `allowed` first.
     _ => throw ArgumentError.value(name, 'emitter', 'Unknown emitter'),
   };
@@ -125,8 +229,15 @@ Future<void> _generate(
   required bool check,
   required bool quiet,
   required bool strict,
+  required TokenParser parser,
   Map<String, String> themes = const {},
   String? reportPath,
+  Set<String> include = const {},
+  Set<String> exclude = const {},
+  bool contrast = false,
+  List<(String, String)> contrastPairs = const [],
+  double minContrast = 4.5,
+  String? diffBase,
 }) async {
   try {
     final result = await converter.convert(
@@ -134,8 +245,30 @@ Future<void> _generate(
       outputPath: output,
       checkOnly: check,
       themePaths: themes,
+      includeCategories: include,
+      excludeCategories: exclude,
     );
-    _reportWarnings(result.warnings);
+    final warnings = [
+      ...result.warnings,
+      if (contrast)
+        for (final checked in checkContrast(
+          result.tokens,
+          pairs: contrastPairs,
+          minimum: minContrast,
+        ))
+          if (!checked.passes) '$checked',
+    ];
+    _reportWarnings(warnings);
+    if (diffBase != null) {
+      // A converter of its own, so --watch keeps its cache of the input.
+      final before = await TokenConverter(parser: parser).load(diffBase);
+      stdout.write(
+        TokenDiff.between(
+          before.filterCategories(include: include, exclude: exclude),
+          result.tokens,
+        ).toText(),
+      );
+    }
     if (reportPath != null) await _writeReport(result.tokens, reportPath);
     if (result.isStale) {
       _fail(
@@ -145,13 +278,15 @@ Future<void> _generate(
       return;
     }
     if (!quiet) _report(result, check: check);
-    if (strict && result.warnings.isNotEmpty) {
-      _fail('${result.warnings.length} warning(s) with --strict.');
+    if (strict && warnings.isNotEmpty) {
+      _fail('${warnings.length} warning(s) with --strict.');
     }
   } on ConversionException catch (e) {
     _fail(e.message);
   } on TokenParseException catch (e) {
     _fail('$e');
+  } on FormatException catch (e) {
+    _fail(e.message);
   } on FileSystemException catch (e) {
     _fail('${e.message} (${e.path})');
   }
@@ -305,13 +440,16 @@ ArgParser _buildArgParser() => ArgParser()
     'emitter',
     abbr: 'e',
     defaultsTo: 'colors',
-    allowed: ['colors', 'theme-extension'],
+    allowed: ['colors', 'theme-extension', 'material', 'css', 'json'],
     allowedHelp: {
       'colors': 'A class of static const Color members, plus palette maps.',
       'theme-extension':
           'A ThemeExtension subclass of colours, spacing, text styles\n'
           'and shadows that travels with the theme and animates\n'
           'between light and dark.',
+      'material': 'A ColorScheme and ThemeData per theme.',
+      'css': 'CSS custom properties.',
+      'json': 'A JSON manifest of the resolved tokens.',
     },
     help: 'What to generate.',
   )
@@ -352,7 +490,7 @@ ArgParser _buildArgParser() => ArgParser()
     help:
         'A theme as name=path: files merged over the --input tokens.\n'
         'Repeat for more themes, e.g. --theme dark=tokens/dark.\n'
-        '(--emitter theme-extension only.)',
+        '(Every emitter but colors.)',
     valueHelp: 'name=path',
   )
   ..addOption(
@@ -360,6 +498,49 @@ ArgParser _buildArgParser() => ArgParser()
     help:
         'Write the invalid and unresolved tokens to a file: JSON for\n'
         'a .json path, text otherwise, or print the text with "-".',
+    valueHelp: 'path',
+  )
+  ..addOption(
+    'config',
+    help:
+        'Settings file; options given here win. $_defaultConfig\n'
+        'is read when present.',
+    valueHelp: 'file.yaml',
+  )
+  ..addMultiOption(
+    'include',
+    help: 'Only generate these categories.',
+    valueHelp: 'category',
+  )
+  ..addMultiOption(
+    'exclude',
+    help: 'Leave these categories out.',
+    valueHelp: 'category',
+  )
+  ..addFlag(
+    'color-modifiers',
+    negatable: false,
+    help: 'Apply Tokens Studio lighten, darken, mix and alpha modifiers.',
+  )
+  ..addFlag(
+    'contrast',
+    negatable: false,
+    help: 'Warn when an onX colour has too little WCAG contrast on X.',
+  )
+  ..addMultiOption(
+    'contrast-pair',
+    help: 'Check this pair instead. Repeatable.',
+    valueHelp: 'foreground=background',
+  )
+  ..addOption(
+    'min-contrast',
+    defaultsTo: '4.5',
+    help: 'The WCAG contrast ratio to require.',
+    valueHelp: 'ratio',
+  )
+  ..addOption(
+    'diff',
+    help: 'Print how the tokens differ from those at this path.',
     valueHelp: 'path',
   )
   ..addFlag(
