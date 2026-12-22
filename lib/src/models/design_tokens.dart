@@ -134,26 +134,35 @@ class GradientStop {
   int get hashCode => Object.hash(argb, position);
 }
 
-/// A linear gradient: colour stops along a CSS-style [angle].
+/// The shape of a [GradientToken].
+enum GradientKind { linear, radial, sweep }
+
+/// A gradient: colour stops along a CSS-style [angle], around a centre, or
+/// around a circle, as [kind] says.
 @immutable
 class GradientToken {
   const GradientToken({
     required this.name,
     required this.stops,
     this.angle = 180,
+    this.kind = GradientKind.linear,
   });
+
+  final GradientKind kind;
 
   final String name;
   final List<GradientStop> stops;
 
-  /// Degrees, as in CSS: 0 runs bottom to top, 90 left to right, 180 (the
-  /// default) top to bottom.
+  /// Degrees, as in CSS. Linear: 0 runs bottom to top, 90 left to right, 180
+  /// (the default) top to bottom. Sweep: where it starts, clockwise from the
+  /// top, 0 by default. A radial gradient ignores it.
   final double angle;
 
   @override
   bool operator ==(Object other) =>
       other is GradientToken &&
       other.name == name &&
+      other.kind == kind &&
       other.angle == angle &&
       other.stops.length == stops.length &&
       [
@@ -161,7 +170,7 @@ class GradientToken {
       ].every((same) => same);
 
   @override
-  int get hashCode => Object.hash(name, angle, Object.hashAll(stops));
+  int get hashCode => Object.hash(name, kind, angle, Object.hashAll(stops));
 }
 
 /// A border or stroke: one [BorderSide].

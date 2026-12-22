@@ -90,7 +90,7 @@ class TokenSet {
   /// Text styles (`$type` typography).
   final List<TypographyToken> typographies;
 
-  /// Linear gradients (`$type` gradient).
+  /// Gradients (`$type` gradient, radialGradient or sweepGradient).
   final List<GradientToken> gradients;
 
   /// Borders and strokes (`$type` border or stroke).

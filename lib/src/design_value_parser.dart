@@ -117,15 +117,28 @@ abstract final class DesignValueParser {
   /// `color` and an optional `position` (0 to 1, or `"50%"`); with no
   /// positions the stops are spread evenly. Fewer than two stops, or any
   /// unreadable part, is `null`.
-  static ({double angle, List<GradientStop> stops})? gradient(
+  ///
+  /// The map's `type` (`linear`, `radial`, `sweep`, `angular` or `conic`)
+  /// overrides [kind], which comes from the token's declared type.
+  static ({double angle, GradientKind kind, List<GradientStop> stops})?
+  gradient(
     Object? raw,
-    Object? Function(Object?) deref,
-  ) {
+    Object? Function(Object?) deref, {
+    GradientKind kind = GradientKind.linear,
+  }) {
     final map = raw is Map<String, Object?> ? raw : null;
     final list = raw is List ? raw : map?['stops'];
     if (list is! List || list.length < 2) return null;
 
-    var angle = 180.0;
+    var shape = kind;
+    if (map != null && map['type'] != null) {
+      final named =
+          _gradientKinds['${deref(map['type'])}'.trim().toLowerCase()];
+      if (named == null) return null;
+      shape = named;
+    }
+
+    var angle = shape == GradientKind.linear ? 180.0 : 0.0;
     if (map != null && map['angle'] != null) {
       final text = '${deref(map['angle'])}'.trim().replaceAll(
         RegExp('deg\$', caseSensitive: false),
@@ -152,6 +165,7 @@ abstract final class DesignValueParser {
     if (!spread && positions.any((p) => p == null)) return null;
     return (
       angle: angle,
+      kind: shape,
       stops: [
         for (var i = 0; i < colors.length; i++)
           GradientStop(
@@ -161,6 +175,14 @@ abstract final class DesignValueParser {
       ],
     );
   }
+
+  static const Map<String, GradientKind> _gradientKinds = {
+    'linear': GradientKind.linear,
+    'radial': GradientKind.radial,
+    'sweep': GradientKind.sweep,
+    'angular': GradientKind.sweep,
+    'conic': GradientKind.sweep,
+  };
 
   static final RegExp _time = RegExp(
     r'^(-?(?:\d+\.?\d*|\.\d+))\s*(ms|s)?$',

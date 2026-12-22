@@ -129,13 +129,23 @@ class ThemeExtensionEmitter implements TokenEmitter {
       _FieldKind.typography,
     );
     _addOthers(groups, taken, 'shadows', tokens.shadows, _FieldKind.shadow);
-    _addOthers(
-      groups,
-      taken,
-      'gradients',
-      tokens.gradients,
-      _FieldKind.gradient,
-    );
+    for (final (shape, kind) in const [
+      (GradientKind.linear, _FieldKind.gradient),
+      (GradientKind.radial, _FieldKind.radialGradient),
+      (GradientKind.sweep, _FieldKind.sweepGradient),
+    ]) {
+      _addOthers(
+        groups,
+        taken,
+        // One heading per class, so the groups stay distinct.
+        shape == GradientKind.linear ? 'gradients' : '${shape.name}Gradients',
+        [
+          for (final t in tokens.gradients)
+            if (t.kind == shape) t,
+        ],
+        kind,
+      );
+    }
     _addOthers(groups, taken, 'borders', tokens.borders, _FieldKind.border);
     _addOthers(
       groups,
@@ -247,8 +257,17 @@ class ThemeExtensionEmitter implements TokenEmitter {
       for (final s in t.stops)
         'Color(0x${s.argb.toRadixString(16).toUpperCase().padLeft(8, '0')})',
     ];
-    return 'LinearGradient(begin: ${alignment(-x, -y)}, '
-        'end: ${alignment(x, y)}, colors: <Color>[${colors.join(', ')}], '
+    final shape = switch (t.kind) {
+      GradientKind.linear =>
+        'LinearGradient(begin: ${alignment(-x, -y)}, '
+            'end: ${alignment(x, y)}, ',
+      GradientKind.radial => 'RadialGradient(',
+      // Flutter's sweep starts at three o'clock, CSS's at twelve.
+      GradientKind.sweep =>
+        'SweepGradient(transform: '
+            'GradientRotation(${_round((t.angle - 90) * math.pi / 180)}), ',
+    };
+    return '${shape}colors: <Color>[${colors.join(', ')}], '
         'stops: <double>[${t.stops.map((s) => s.position).join(', ')}])';
   }
 
@@ -282,11 +301,18 @@ class ThemeExtensionEmitter implements TokenEmitter {
     for (final t in tokens.spacings) 'spacing:${t.name}': _literal(t),
     for (final t in tokens.typographies) 'typography:${t.name}': _literal(t),
     for (final t in tokens.shadows) 'shadow:${t.name}': _literal(t),
-    for (final t in tokens.gradients) 'gradient:${t.name}': _literal(t),
+    for (final t in tokens.gradients)
+      '${_gradientField(t.kind).name}:${t.name}': _literal(t),
     for (final t in tokens.borders) 'border:${t.name}': _literal(t),
     for (final t in tokens.durations) 'duration:${t.name}': _literal(t),
     for (final t in tokens.easings) 'easing:${t.name}': _literal(t),
     for (final t in tokens.opacities) 'opacity:${t.name}': _literal(t),
+  };
+
+  static _FieldKind _gradientField(GradientKind kind) => switch (kind) {
+    GradientKind.linear => _FieldKind.gradient,
+    GradientKind.radial => _FieldKind.radialGradient,
+    GradientKind.sweep => _FieldKind.sweepGradient,
   };
 
   void _writeClass(
@@ -407,6 +433,8 @@ enum _FieldKind {
   typography('TextStyle'),
   shadow('List<BoxShadow>'),
   gradient('LinearGradient'),
+  radialGradient('RadialGradient'),
+  sweepGradient('SweepGradient'),
   border('BorderSide'),
   duration('Duration'),
   easing('Cubic'),
@@ -423,6 +451,8 @@ enum _FieldKind {
     typography => 'TextStyle.lerp($n, other.$n, t)!',
     shadow => 'BoxShadow.lerpList($n, other.$n, t)!',
     gradient => 'LinearGradient.lerp($n, other.$n, t)!',
+    radialGradient => 'RadialGradient.lerp($n, other.$n, t)!',
+    sweepGradient => 'SweepGradient.lerp($n, other.$n, t)!',
     border => 'BorderSide.lerp($n, other.$n, t)',
     duration =>
       'Duration(microseconds: ($n.inMicroseconds + '

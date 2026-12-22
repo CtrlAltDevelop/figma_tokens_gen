@@ -1,7 +1,9 @@
 import 'dart:convert';
 
+import 'color_modifier.dart';
 import 'color_value_parser.dart';
 import 'design_value_parser.dart';
+import 'math_expression.dart';
 import 'models/color_token.dart';
 import 'models/design_tokens.dart';
 
@@ -44,7 +46,14 @@ class TokenParser {
   const TokenParser({
     this.ignoredKeys = defaultIgnoredKeys,
     this.resolveAliases = true,
+    this.applyColorModifiers = false,
   });
+
+  /// Whether Tokens Studio colour modifiers (`lighten`, `darken`, `mix`,
+  /// `alpha` under `$extensions.studio.tokens.modify`) are applied. Off by
+  /// default, which emits the unmodified colour. A modifier that cannot be
+  /// applied skips the token and reports it.
+  final bool applyColorModifiers;
 
   /// Top-level keys that carry plugin metadata rather than design tokens.
   static const Set<String> defaultIgnoredKeys = {
@@ -385,10 +394,13 @@ class TokenParser {
     var node = entry;
     var inherited = inheritedType;
     final visited = <String>{};
+    final modifiers = <Map<String, Object?>>[];
 
     for (var hop = 0; hop <= maxAliasHops; hop++) {
       final type = _typeOf(node) ?? inherited;
       if (!_isColourType(type)) return null;
+      final modifier = applyColorModifiers ? modifierOf(node) : null;
+      if (modifier != null) modifiers.add(modifier);
 
       final raw = _unwrap(node);
       final reference = _referenceOf(raw);
@@ -405,7 +417,8 @@ class TokenParser {
             'be read as one. It was skipped.',
           );
         }
-        return argb;
+        if (argb == null) return null;
+        return _modified(argb, modifiers, root: root, label: label, sink: sink);
       }
 
       if (!visited.add(reference)) {
@@ -451,6 +464,92 @@ class TokenParser {
     return null;
   }
 
+  /// [argb] with [modifiers] applied, the one nearest the value first.
+  int? _modified(
+    int argb,
+    List<Map<String, Object?>> modifiers, {
+    required Map<String, Object?> root,
+    required String label,
+    required _Sink sink,
+  }) {
+    Object? deref(Object? value) => _follow(
+      value,
+      inheritedType: null,
+      root: root,
+      label: label,
+      sink: sink,
+    )?.raw;
+
+    var result = argb;
+    for (final modifier in modifiers.reversed) {
+      final raw = deref(modifier['value']);
+      final amount = raw is num
+          ? raw.toDouble()
+          : double.tryParse('$raw'.trim());
+      final next = amount == null || !amount.isFinite
+          ? null
+          : modifyColor(
+              result,
+              type: '${modifier['type']}',
+              amount: amount,
+              space: '${modifier['space'] ?? 'srgb'}',
+              other: ColorValueParser.parse(deref(modifier['color'])),
+            );
+      if (next == null) {
+        sink.issue(
+          TokenIssueKind.invalidValue,
+          label,
+          'Token "$label" has a colour modifier that could not be applied '
+          '(${modifier['type']} in ${modifier['space'] ?? 'srgb'}). '
+          'It was skipped.',
+        );
+        return null;
+      }
+      result = next;
+    }
+    return result;
+  }
+
+  // --- expressions ----------------------------------------------------------
+
+  static final RegExp _operator = RegExp(r'[-+*/({]');
+
+  /// [raw] worked out if it is an arithmetic expression, unchanged if it is a
+  /// plain value, and `null` if it names something that is not a number.
+  double? _dimensionOf(
+    Object? raw, {
+    required Map<String, Object?> root,
+    required String label,
+    required _Sink sink,
+    Set<String> visiting = const {},
+  }) {
+    final plain = DesignValueParser.dimension(raw);
+    if (plain != null || raw is! String || !raw.contains(_operator)) {
+      return plain;
+    }
+    return evaluateExpression(raw, (term) {
+      final reference = _referenceOf(term);
+      if (reference == null) return DesignValueParser.dimension(term);
+      if (visiting.contains(reference) || visiting.length >= maxAliasHops) {
+        return null;
+      }
+      final found = _follow(
+        term,
+        inheritedType: null,
+        root: root,
+        label: label,
+        sink: sink,
+      );
+      return _dimensionOf(
+        found?.raw,
+        root: root,
+        label: label,
+        sink: sink,
+        visiting: {...visiting, reference},
+      );
+    });
+  }
+
   // --- spacing, typography and shadow ---------------------------------------
 
   static const Set<String> _spacingTypes = {
@@ -463,7 +562,12 @@ class TokenParser {
   static const Set<String> _shadowTypes = {'shadow', 'boxshadow'};
   static const Set<String> _easingTypes = {'cubicbezier', 'easing'};
   static const Set<String> _borderTypes = {'border', 'stroke'};
-  static const Set<String> _gradientTypes = {'gradient', 'lineargradient'};
+  static const Map<String, GradientKind> _gradientTypes = {
+    'gradient': GradientKind.linear,
+    'lineargradient': GradientKind.linear,
+    'radialgradient': GradientKind.radial,
+    'sweepgradient': GradientKind.sweep,
+  };
 
   /// Handles a token whose type is not colour, if it is one of the kinds
   /// this parser reads. Returns whether it took the token.
@@ -488,7 +592,7 @@ class TokenParser {
     final kind = type?.trim().toLowerCase();
     final isSpacing = _spacingTypes.contains(kind);
     final isShadow = _shadowTypes.contains(kind);
-    final isGradient = _gradientTypes.contains(kind);
+    final isGradient = _gradientTypes.containsKey(kind);
     final isBorder = _borderTypes.contains(kind);
     final isDuration = kind == 'duration';
     final isOpacity = kind == 'opacity';
@@ -514,16 +618,31 @@ class TokenParser {
     );
     if (found == null) return true;
 
-    Object? deref(Object? value) => _follow(
-      value,
-      inheritedType: null,
-      root: root,
-      label: label,
-      sink: sink,
-    )?.raw;
+    // A field of a composite may be an expression too; a plain value, or a
+    // string that is not arithmetic (a font name), is left as it is.
+    Object? deref(Object? value) {
+      final raw = _follow(
+        value,
+        inheritedType: null,
+        root: root,
+        label: label,
+        sink: sink,
+      )?.raw;
+      if (raw is! String ||
+          !raw.contains(_operator) ||
+          DesignValueParser.dimension(raw) != null) {
+        return raw;
+      }
+      return _dimensionOf(raw, root: root, label: label, sink: sink) ?? raw;
+    }
 
     if (isSpacing) {
-      final value = DesignValueParser.dimension(found.raw);
+      final value = _dimensionOf(
+        found.raw,
+        root: root,
+        label: label,
+        sink: sink,
+      );
       if (value != null) {
         sink.spacings.add(SpacingToken(name: label, value: value));
         return true;
@@ -555,11 +674,16 @@ class TokenParser {
         return true;
       }
     } else if (isGradient) {
-      final gradient = DesignValueParser.gradient(found.raw, deref);
+      final gradient = DesignValueParser.gradient(
+        found.raw,
+        deref,
+        kind: _gradientTypes[kind]!,
+      );
       if (gradient != null) {
         sink.gradients.add(
           GradientToken(
             name: label,
+            kind: gradient.kind,
             angle: gradient.angle,
             stops: gradient.stops,
           ),
