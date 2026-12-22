@@ -60,8 +60,7 @@ Future<void> main(List<String> arguments) async {
     contrastPairs = [
       for (final value in args.multiOption('contrast-pair')) _pairFrom(value),
     ];
-    minContrast =
-        double.tryParse(args.option('min-contrast')!) ??
+    minContrast = double.tryParse(args.option('min-contrast')!) ??
         (throw const FormatException('--min-contrast expects a number.'));
   } on FormatException catch (e) {
     _fail(e.message);
@@ -77,22 +76,22 @@ Future<void> main(List<String> arguments) async {
   );
 
   Future<void> generate() => _generate(
-    converter,
-    input: input,
-    output: output,
-    check: check,
-    quiet: quiet,
-    strict: args.flag('strict'),
-    themes: themes,
-    reportPath: args.option('report'),
-    include: args.multiOption('include').toSet(),
-    exclude: args.multiOption('exclude').toSet(),
-    contrast: args.flag('contrast') || contrastPairs.isNotEmpty,
-    contrastPairs: contrastPairs,
-    minContrast: minContrast,
-    diffBase: args.option('diff'),
-    parser: tokenParser,
-  );
+        converter,
+        input: input,
+        output: output,
+        check: check,
+        quiet: quiet,
+        strict: args.flag('strict'),
+        themes: themes,
+        reportPath: args.option('report'),
+        include: args.multiOption('include').toSet(),
+        exclude: args.multiOption('exclude').toSet(),
+        contrast: args.flag('contrast') || contrastPairs.isNotEmpty,
+        contrastPairs: contrastPairs,
+        minContrast: minContrast,
+        diffBase: args.option('diff'),
+        parser: tokenParser,
+      );
 
   await generate();
   if (watch) {
@@ -132,8 +131,8 @@ List<String> configArguments(
       String() => [value],
       List<String>() when option.isMultiple => value,
       Map<String, String>() when key == 'theme' => [
-        for (final theme in value.entries) '${theme.key}=${theme.value}',
-      ],
+          for (final theme in value.entries) '${theme.key}=${theme.value}',
+        ],
       _ => null,
     };
     if (values == null) {
@@ -193,28 +192,28 @@ TokenEmitter _emitterFrom(ArgResults args) {
 
   return switch (name) {
     'colors' => DartColorsEmitter(
-      className: className ?? DartColorsEmitter.defaultClassName,
-      paletteClassName: args.option('palette-class-name')!,
-      fileName: fileName ?? DartColorsEmitter.defaultFileName,
-      materialImport: materialImport,
-      emitPalettes: args.flag('palettes'),
-    ),
+        className: className ?? DartColorsEmitter.defaultClassName,
+        paletteClassName: args.option('palette-class-name')!,
+        fileName: fileName ?? DartColorsEmitter.defaultFileName,
+        materialImport: materialImport,
+        emitPalettes: args.flag('palettes'),
+      ),
     'theme-extension' => ThemeExtensionEmitter(
-      className: className ?? ThemeExtensionEmitter.defaultClassName,
-      fileName: fileName ?? ThemeExtensionEmitter.defaultFileName,
-      materialImport: materialImport,
-    ),
+        className: className ?? ThemeExtensionEmitter.defaultClassName,
+        fileName: fileName ?? ThemeExtensionEmitter.defaultFileName,
+        materialImport: materialImport,
+      ),
     'css' => CssVariablesEmitter(
-      fileName: fileName ?? CssVariablesEmitter.defaultFileName,
-    ),
+        fileName: fileName ?? CssVariablesEmitter.defaultFileName,
+      ),
     'json' => JsonManifestEmitter(
-      fileName: fileName ?? JsonManifestEmitter.defaultFileName,
-    ),
+        fileName: fileName ?? JsonManifestEmitter.defaultFileName,
+      ),
     'material' => MaterialThemeEmitter(
-      className: className ?? MaterialThemeEmitter.defaultClassName,
-      fileName: fileName ?? MaterialThemeEmitter.defaultFileName,
-      materialImport: materialImport,
-    ),
+        className: className ?? MaterialThemeEmitter.defaultClassName,
+        fileName: fileName ?? MaterialThemeEmitter.defaultFileName,
+        materialImport: materialImport,
+      ),
     // Unreachable: the parser rejects anything outside `allowed` first.
     _ => throw ArgumentError.value(name, 'emitter', 'Unknown emitter'),
   };
@@ -342,15 +341,13 @@ Future<void> _watch(
   final events = StreamController<FileSystemEvent>();
   var open = directories.length;
   for (final directory in directories) {
-    directory
-        .watch(recursive: true)
-        .listen(
-          events.add,
-          onError: events.addError,
-          onDone: () {
-            if (--open == 0) events.close();
-          },
-        );
+    directory.watch(recursive: true).listen(
+      events.add,
+      onError: events.addError,
+      onDone: () {
+        if (--open == 0) events.close();
+      },
+    );
   }
 
   await rebuildOn(
@@ -372,9 +369,9 @@ Future<void> _watch(
 /// is about a token file.
 @visibleForTesting
 bool touchesTokens(String path, String? destination) => [
-  path,
-  ?destination,
-].any((file) => p.extension(file).toLowerCase() == '.json');
+      path,
+      if (destination != null) destination,
+    ].any((file) => p.extension(file).toLowerCase() == '.json');
 
 /// Runs [rebuild] once per burst of [events], never two at a time.
 ///
@@ -445,8 +442,8 @@ ArgParser _buildArgParser() => ArgParser()
       'colors': 'A class of static const Color members, plus palette maps.',
       'theme-extension':
           'A ThemeExtension subclass of colours, spacing, text styles\n'
-          'and shadows that travels with the theme and animates\n'
-          'between light and dark.',
+              'and shadows that travels with the theme and animates\n'
+              'between light and dark.',
       'material': 'A ColorScheme and ThemeData per theme.',
       'css': 'CSS custom properties.',
       'json': 'A JSON manifest of the resolved tokens.',
@@ -455,8 +452,7 @@ ArgParser _buildArgParser() => ArgParser()
   )
   ..addOption(
     'class-name',
-    help:
-        'Name of the generated class. Defaults to\n'
+    help: 'Name of the generated class. Defaults to\n'
         '${DartColorsEmitter.defaultClassName}, or '
         '${ThemeExtensionEmitter.defaultClassName} with\n'
         '--emitter theme-extension.',
@@ -470,8 +466,7 @@ ArgParser _buildArgParser() => ArgParser()
   )
   ..addOption(
     'file-name',
-    help:
-        'Name of the generated file. Defaults to\n'
+    help: 'Name of the generated file. Defaults to\n'
         '${DartColorsEmitter.defaultFileName}, or '
         '${ThemeExtensionEmitter.defaultFileName} with\n'
         '--emitter theme-extension.',
@@ -480,30 +475,26 @@ ArgParser _buildArgParser() => ArgParser()
   ..addOption(
     'material-import',
     defaultsTo: DartColorsEmitter.defaultMaterialImport,
-    help:
-        'Import the generated file uses for Color. Pass\n'
+    help: 'Import the generated file uses for Color. Pass\n'
         '${DartColorsEmitter.legacyMaterialImport} on Flutter below 3.47.',
     valueHelp: 'uri',
   )
   ..addMultiOption(
     'theme',
-    help:
-        'A theme as name=path: files merged over the --input tokens.\n'
+    help: 'A theme as name=path: files merged over the --input tokens.\n'
         'Repeat for more themes, e.g. --theme dark=tokens/dark.\n'
         '(Every emitter but colors.)',
     valueHelp: 'name=path',
   )
   ..addOption(
     'report',
-    help:
-        'Write the invalid and unresolved tokens to a file: JSON for\n'
+    help: 'Write the invalid and unresolved tokens to a file: JSON for\n'
         'a .json path, text otherwise, or print the text with "-".',
     valueHelp: 'path',
   )
   ..addOption(
     'config',
-    help:
-        'Settings file; options given here win. $_defaultConfig\n'
+    help: 'Settings file; options given here win. $_defaultConfig\n'
         'is read when present.',
     valueHelp: 'file.yaml',
   )
@@ -546,30 +537,26 @@ ArgParser _buildArgParser() => ArgParser()
   ..addFlag(
     'palettes',
     defaultsTo: true,
-    help:
-        'Also emit Map<String, Color> palettes grouped by category.\n'
+    help: 'Also emit Map<String, Color> palettes grouped by category.\n'
         '(--emitter colors only.)',
   )
   ..addFlag(
     'strict',
     negatable: false,
-    help:
-        'Exit non-zero if any token was skipped, e.g. a broken alias.\n'
+    help: 'Exit non-zero if any token was skipped, e.g. a broken alias.\n'
         'Warnings are printed either way.',
   )
   ..addFlag(
     'check',
     negatable: false,
-    help:
-        'Write nothing; exit non-zero if the generated file is missing or\n'
+    help: 'Write nothing; exit non-zero if the generated file is missing or\n'
         'out of date. For CI.',
   )
   ..addFlag(
     'watch',
     abbr: 'w',
     negatable: false,
-    help:
-        'Regenerate whenever a token file changes, until interrupted.\n'
+    help: 'Regenerate whenever a token file changes, until interrupted.\n'
         'A failing run is reported and watching continues.',
   )
   ..addFlag(

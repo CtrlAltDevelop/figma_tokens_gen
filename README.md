@@ -15,7 +15,7 @@ the Dart file it generates, without installing anything.
 [![CI](https://github.com/CtrlAltDevelop/figma_tokens_gen/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/CtrlAltDevelop/figma_tokens_gen/actions/workflows/ci.yml?query=branch%3Amain)
 [![license: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](https://github.com/CtrlAltDevelop/figma_tokens_gen/blob/main/LICENSE)
 [![live playground](https://img.shields.io/badge/playground-live-brightgreen)](https://ctrlaltdev.me/figma_tokens_gen/)
-[![Dart](https://img.shields.io/badge/Dart-%5E3.12-0175C2?logo=dart&logoColor=white)](https://dart.dev)
+[![Dart](https://img.shields.io/badge/Dart-%5E3.4-0175C2?logo=dart&logoColor=white)](https://dart.dev)
 [![Flutter](https://img.shields.io/badge/Flutter-%E2%89%A53.44.0-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
 [![last commit](https://img.shields.io/github/last-commit/CtrlAltDevelop/figma_tokens_gen/main)](https://github.com/CtrlAltDevelop/figma_tokens_gen/commits/main)
 
@@ -37,8 +37,8 @@ light and dark — see [ThemeExtension output](#themeextension-output).
 
 | | Version |
 | --- | --- |
-| Dart SDK | 3.12.0 or newer |
-| Flutter (for the generated code) | 3.44.0 or newer |
+| Dart SDK | 3.4.0 or newer |
+| Flutter (for the generated code) | 3.44.0 or newer with the default `material_ui` import; 3.22.0 or newer with `--material-import package:flutter/material.dart` |
 
 Flutter 3.44 moved the Material widgets into their own
 [`material_ui`](https://pub.dev/packages/material_ui) package, so that is what

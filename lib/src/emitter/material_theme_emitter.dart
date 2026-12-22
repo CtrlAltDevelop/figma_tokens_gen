@@ -104,7 +104,8 @@ class MaterialThemeEmitter implements TokenEmitter {
       }
     }
     final roles = <String, ColorToken>{
-      for (final role in _roles) role: ?byPath[role] ?? byName[role],
+      for (final role in _roles)
+        if (byPath[role] ?? byName[role] case final token?) role: token,
     };
     final seed = roles['primary'] ?? byPath.values.firstOrNull;
     if (seed == null) {

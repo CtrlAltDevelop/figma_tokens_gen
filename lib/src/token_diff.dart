@@ -18,8 +18,8 @@ class TokenDiff {
 
   factory TokenDiff.between(TokenSet before, TokenSet after) {
     Map<(String, String), Object> index(TokenSet set) => {
-      for (final t in flattenTokens(set)) (t.type, t.name): t.value,
-    };
+          for (final t in flattenTokens(set)) (t.type, t.name): t.value,
+        };
     final old = index(before);
     final now = index(after);
     return TokenDiff._(
@@ -70,14 +70,14 @@ class TokenDiff {
 
   Map<String, Object?> toJson() {
     List<Map<String, Object?>> list(List<TokenChange> changes) => [
-      for (final c in changes)
-        {
-          'name': c.name,
-          'type': c.type,
-          'before': ?c.before,
-          'after': ?c.after,
-        },
-    ];
+          for (final c in changes)
+            {
+              'name': c.name,
+              'type': c.type,
+              if (c.before case final v?) 'before': v,
+              if (c.after case final v?) 'after': v,
+            },
+        ];
     return {
       'added': list(added),
       'removed': list(removed),

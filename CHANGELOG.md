@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The minimum Dart SDK is now 3.4 (was 3.12).
+
 ## 1.5.0
 
 ### Added
