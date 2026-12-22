@@ -1,17 +1,22 @@
 # figma_tokens_gen
 
-**▶ [Live playground](https://ctrlaltdev.me/figma_tokens_gen/)** — paste your own export and see the swatches and
+<p align="center">
+  <a href="https://ctrlaltdev.me/figma_tokens_gen/">
+    <img src="https://img.shields.io/badge/%E2%96%B6_LIVE_PLAYGROUND-Try_it_in_your_browser-0175C2?style=for-the-badge&logo=dart&logoColor=white&labelColor=0F172A" alt="Live playground: try it in your browser" height="44">
+  </a>
+</p>
+
+Paste your own export and see the swatches and
 the Dart file it generates, without installing anything.
 
 [![pub package](https://img.shields.io/pub/v/figma_tokens_gen.svg)](https://pub.dev/packages/figma_tokens_gen)
 [![pub points](https://img.shields.io/pub/points/figma_tokens_gen)](https://pub.dev/packages/figma_tokens_gen/score)
-[![CI](https://github.com/CtrlAltDevelop/figma_tokens_gen/actions/workflows/ci.yml/badge.svg)](https://github.com/CtrlAltDevelop/figma_tokens_gen/actions/workflows/ci.yml)
-[![license: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
-[![live demo](https://img.shields.io/badge/demo-live-brightgreen)](https://ctrlaltdev.me/figma_tokens_gen/)
-[![pub likes](https://img.shields.io/pub/likes/figma_tokens_gen)](https://pub.dev/packages/figma_tokens_gen)
-[![Dart](https://img.shields.io/badge/dart-%5E3.12.0-0175C2?logo=dart&logoColor=white)](https://dart.dev)
-[![Flutter](https://img.shields.io/badge/flutter-%E2%89%A53.44.0-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
-[![last commit](https://img.shields.io/github/last-commit/CtrlAltDevelop/figma_tokens_gen)](https://github.com/CtrlAltDevelop/figma_tokens_gen/commits/main)
+[![pub likes](https://img.shields.io/pub/likes/figma_tokens_gen)](https://pub.dev/packages/figma_tokens_gen/score)
+[![CI](https://github.com/CtrlAltDevelop/figma_tokens_gen/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/CtrlAltDevelop/figma_tokens_gen/actions/workflows/ci.yml?query=branch%3Amain)
+[![license: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](https://github.com/CtrlAltDevelop/figma_tokens_gen/blob/main/LICENSE)
+[![live playground](https://img.shields.io/badge/playground-live-brightgreen)](https://ctrlaltdev.me/figma_tokens_gen/)
+[![Dart](https://img.shields.io/badge/Dart-%5E3.12-0175C2?logo=dart&logoColor=white)](https://dart.dev)
+[![last commit](https://img.shields.io/github/last-commit/CtrlAltDevelop/figma_tokens_gen/main)](https://github.com/CtrlAltDevelop/figma_tokens_gen/commits/main)
 
 Generate Flutter `Color` constants and palette maps from Figma design-token
 JSON exports.
