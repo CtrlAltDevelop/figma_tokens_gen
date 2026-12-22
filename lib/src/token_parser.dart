@@ -88,8 +88,24 @@ class TokenParser {
     Map<String, List<Map<String, Object?>>> themes,
   ) => parseDocuments(base).withThemes({
     for (final entry in themes.entries)
-      entry.key: parseDocuments([...base, ...entry.value]),
+      entry.key: _resolve(_themed(base, entry.value)),
   });
+
+  /// [base] merged, then [theme] merged over it. Unlike a second base file, a
+  /// theme override that declares no type keeps the one it overrides.
+  Map<String, Object?> _themed(
+    List<Map<String, Object?>> base,
+    List<Map<String, Object?>> theme,
+  ) {
+    final merged = <String, Object?>{};
+    for (final document in base) {
+      _mergeInto(merged, document);
+    }
+    for (final document in theme) {
+      _mergeInto(merged, document, keepTypes: true);
+    }
+    return merged;
+  }
 
   /// Decodes one document without interpreting it, for callers that want to
   /// hand several to [parseDocuments] at once.
@@ -169,16 +185,35 @@ class TokenParser {
   /// Deep-merges [source] into [target], copying every map it takes so the
   /// caller's document is never aliased into the result — [parseDocuments]
   /// promises not to modify its inputs.
-  void _mergeInto(Map<String, Object?> target, Map<String, Object?> source) {
+  void _mergeInto(
+    Map<String, Object?> target,
+    Map<String, Object?> source, {
+    bool keepTypes = false,
+  }) {
     for (final entry in source.entries) {
       final existing = target[entry.key];
       final incoming = entry.value;
       if (_isGroup(existing) && _isGroup(incoming)) {
-        _mergeInto(_asMap(existing)!, _asMap(incoming)!);
+        _mergeInto(_asMap(existing)!, _asMap(incoming)!, keepTypes: keepTypes);
       } else {
-        target[entry.key] = _copy(incoming);
+        target[entry.key] = _copy(
+          keepTypes ? _withTypeOf(existing, incoming) : incoming,
+        );
       }
     }
+  }
+
+  /// [incoming] carrying the type [existing] declares, if it has none of its
+  /// own.
+  static Object? _withTypeOf(Object? existing, Object? incoming) {
+    final type = _typeOf(existing);
+    if (type == null || _typeOf(incoming) != null || _isGroup(incoming)) {
+      return incoming;
+    }
+    final map = _asMap(incoming);
+    final isWrapper =
+        map != null && (map.containsKey(r'$value') || map.containsKey('value'));
+    return {if (isWrapper) ...map else r'$value': incoming, r'$type': type};
   }
 
   static Object? _copy(Object? value) {
@@ -692,19 +727,23 @@ class TokenParser {
   /// Walks [reference] — dot- or slash-separated — down from the document
   /// root. Returns the node it names along with the `$type` its enclosing
   /// groups declare, or `null` if the path does not exist.
+  ///
+  /// A name may itself contain a dot (`space.0.5`), so when the shortest
+  /// segment leads nowhere, longer ones are tried.
   static ({Object? node, String? inheritedType})? _lookup(
-    Map<String, Object?> root,
-    String reference,
-  ) {
-    Object? node = root;
-    String? inheritedType;
-    for (final segment in reference.split(_referenceSeparator)) {
-      final map = _asMap(node);
-      if (map == null || !map.containsKey(segment)) return null;
-      inheritedType = _groupType(map) ?? inheritedType;
-      node = map[segment];
+    Map<String, Object?> node,
+    String reference, [
+    String? inheritedType,
+  ]) {
+    final type = _groupType(node) ?? inheritedType;
+    for (final separator in _referenceSeparator.allMatches(reference)) {
+      final child = _asMap(node[reference.substring(0, separator.start)]);
+      if (child == null) continue;
+      final found = _lookup(child, reference.substring(separator.end), type);
+      if (found != null) return found;
     }
-    return (node: node, inheritedType: inheritedType);
+    if (!node.containsKey(reference)) return null;
+    return (node: node[reference], inheritedType: type);
   }
 }
 

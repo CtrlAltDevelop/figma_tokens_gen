@@ -220,7 +220,10 @@ Future<void> _watch(
 
   await rebuildOn(
     events.stream.where(
-      (event) => p.extension(event.path).toLowerCase() == '.json',
+      (event) => touchesTokens(
+        event.path,
+        event is FileSystemMoveEvent ? event.destination : null,
+      ),
     ),
     () async {
       // A failure that has since been fixed should not outlive its run.
@@ -229,6 +232,14 @@ Future<void> _watch(
     },
   );
 }
+
+/// Whether a file event at [path], renamed to [destination] if it was a move,
+/// is about a token file.
+@visibleForTesting
+bool touchesTokens(String path, String? destination) => [
+  path,
+  ?destination,
+].any((file) => p.extension(file).toLowerCase() == '.json');
 
 /// Runs [rebuild] once per burst of [events], never two at a time.
 ///

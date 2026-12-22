@@ -6,6 +6,7 @@ import 'emitter/dart_colors_emitter.dart';
 import 'emitter/token_emitter.dart';
 import 'models/color_token.dart';
 import 'token_parser.dart';
+import 'token_report.dart';
 
 /// The outcome of a conversion run.
 class ConversionResult {
@@ -37,8 +38,13 @@ class ConversionResult {
   int get colorCount => tokens.colorCount;
   int get categoryCount => tokens.categories.length;
 
-  /// Tokens that were understood but skipped — see [TokenSet.warnings].
-  List<String> get warnings => tokens.warnings;
+  /// Tokens that were understood but skipped — see [TokenSet.warnings] —
+  /// including those only a theme skipped, prefixed with `[theme]`.
+  List<String> get warnings => [
+    ...tokens.warnings,
+    for (final issue in TokenReport.of(tokens).issues)
+      if (issue.theme != null) '[${issue.theme}] ${issue.message}',
+  ];
 }
 
 /// Thrown when a run cannot produce output.
@@ -200,8 +206,17 @@ class TokenConverter {
   }
 
   /// [source] without what a formatter may change: whitespace and commas.
-  static String _significant(String source) =>
-      source.replaceAll(RegExp(r'[\s,]+'), '');
+  /// String literals are kept as they are: a formatter never edits those.
+  static String _significant(String source) => source.replaceAllMapped(
+    _formatting,
+    (match) => match[1] ?? match[2]?.replaceAll(RegExp(r'\s+'), '') ?? '',
+  );
+
+  /// A string literal, a comment (matched so an apostrophe in one does not
+  /// open a string), or what a formatter may change.
+  static final RegExp _formatting = RegExp(
+    r"""('(?:\\.|[^'\\\n])*')|(//[^\n]*)|[\s,]+""",
+  );
 
   List<File> _collectInputFiles(String inputPath) {
     final asFile = File(inputPath);
