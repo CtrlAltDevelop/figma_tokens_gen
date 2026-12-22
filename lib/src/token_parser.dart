@@ -86,25 +86,16 @@ class TokenParser {
   TokenSet parseThemes(
     List<Map<String, Object?>> base,
     Map<String, List<Map<String, Object?>>> themes,
-  ) => parseDocuments(base).withThemes({
-    for (final entry in themes.entries)
-      entry.key: _resolve(_themed(base, entry.value)),
-  });
-
-  /// [base] merged, then [theme] merged over it. Unlike a second base file, a
-  /// theme override that declares no type keeps the one it overrides.
-  Map<String, Object?> _themed(
-    List<Map<String, Object?>> base,
-    List<Map<String, Object?>> theme,
   ) {
+    // Merged once; every theme is laid over this without copying it again.
     final merged = <String, Object?>{};
     for (final document in base) {
       _mergeInto(merged, document);
     }
-    for (final document in theme) {
-      _mergeInto(merged, document, keepTypes: true);
-    }
-    return merged;
+    return _resolve(merged).withThemes({
+      for (final entry in themes.entries)
+        entry.key: _resolve(entry.value.fold(merged, _overlay)),
+    });
   }
 
   /// Decodes one document without interpreting it, for callers that want to
@@ -185,22 +176,35 @@ class TokenParser {
   /// Deep-merges [source] into [target], copying every map it takes so the
   /// caller's document is never aliased into the result — [parseDocuments]
   /// promises not to modify its inputs.
-  void _mergeInto(
-    Map<String, Object?> target,
-    Map<String, Object?> source, {
-    bool keepTypes = false,
-  }) {
+  void _mergeInto(Map<String, Object?> target, Map<String, Object?> source) {
     for (final entry in source.entries) {
       final existing = target[entry.key];
       final incoming = entry.value;
       if (_isGroup(existing) && _isGroup(incoming)) {
-        _mergeInto(_asMap(existing)!, _asMap(incoming)!, keepTypes: keepTypes);
+        _mergeInto(_asMap(existing)!, _asMap(incoming)!);
       } else {
-        target[entry.key] = _copy(
-          keepTypes ? _withTypeOf(existing, incoming) : incoming,
-        );
+        target[entry.key] = _copy(incoming);
       }
     }
+  }
+
+  /// [base] with a [theme] document laid over it, as a new map that shares
+  /// every subtree the theme leaves alone; neither input is modified. Unlike
+  /// a second base file, an override that declares no type keeps the one it
+  /// overrides.
+  static Map<String, Object?> _overlay(
+    Map<String, Object?> base,
+    Map<String, Object?> theme,
+  ) {
+    final out = {...base};
+    for (final entry in theme.entries) {
+      final existing = out[entry.key];
+      final incoming = entry.value;
+      out[entry.key] = _isGroup(existing) && _isGroup(incoming)
+          ? _overlay(_asMap(existing)!, _asMap(incoming)!)
+          : _withTypeOf(existing, incoming);
+    }
+    return out;
   }
 
   /// [incoming] carrying the type [existing] declares, if it has none of its
