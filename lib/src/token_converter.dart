@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'emitter/dart_colors_emitter.dart';
 import 'emitter/token_emitter.dart';
 import 'models/color_token.dart';
+import 'token_filter.dart';
 import 'token_parser.dart';
 import 'token_report.dart';
 
@@ -102,7 +103,61 @@ class TokenConverter {
     required String outputPath,
     bool checkOnly = false,
     Map<String, String> themePaths = const {},
+    Set<String> includeCategories = const {},
+    Set<String> excludeCategories = const {},
   }) async {
+    final read = await _read(inputPath, themePaths);
+    final files = read.files;
+    final reparsed = read.reparsed;
+    final tokens = read.tokens.filterCategories(
+      include: includeCategories,
+      exclude: excludeCategories,
+    );
+    if (tokens.isEmpty) {
+      throw ConversionException(
+        'Parsed ${files.length} file(s) but found no colour tokens. '
+        'Check that values are under a "\$value" or "value" key'
+        '${includeCategories.isEmpty && excludeCategories.isEmpty ? '' : ', '
+                  'and the include and exclude filters'}.'
+        '${tokens.warnings.isEmpty ? '' : '\n${tokens.warnings.join('\n')}'}',
+      );
+    }
+    final outputFile = File(p.join(outputPath, _emitter.fileName));
+    final source = _emitter.emit(tokens);
+    var stale = false;
+    if (checkOnly) {
+      stale =
+          !outputFile.existsSync() ||
+          !_matches(await outputFile.readAsString(), source);
+    } else {
+      await Directory(outputPath).create(recursive: true);
+      // Left alone when identical: a rewrite bumps the mtime, which wakes
+      // the analyzer and hot reload for nothing, most often under --watch.
+      final unchanged =
+          outputFile.existsSync() && await outputFile.readAsString() == source;
+      if (!unchanged) await outputFile.writeAsString(source);
+    }
+
+    return ConversionResult(
+      inputFiles: files.map((f) => f.path).toList(growable: false),
+      outputFile: outputFile.path,
+      tokens: tokens,
+      isStale: stale,
+      reparsedFiles: reparsed.length,
+    );
+  }
+
+  /// Reads and parses [inputPath] and [themePaths] without generating
+  /// anything, for callers that want the tokens themselves — a diff, a check.
+  Future<TokenSet> load(
+    String inputPath, {
+    Map<String, String> themePaths = const {},
+  }) async => (await _read(inputPath, themePaths)).tokens;
+
+  Future<({List<File> files, Set<String> reparsed, TokenSet tokens})> _read(
+    String inputPath,
+    Map<String, String> themePaths,
+  ) async {
     final files = _collectInputFiles(inputPath);
     if (files.isEmpty) {
       throw ConversionException('No .json token files found in "$inputPath".');
@@ -125,39 +180,12 @@ class TokenConverter {
       ...themeFiles.values.expand((list) => list.map((f) => f.path)),
     });
 
-    final tokens = themes.isEmpty
-        ? _parser.parseDocuments(base)
-        : _parser.parseThemes(base, themes);
-    if (tokens.isEmpty) {
-      throw ConversionException(
-        'Parsed ${files.length} file(s) but found no colour tokens. '
-        'Check that values are under a "\$value" or "value" key.'
-        '${tokens.warnings.isEmpty ? '' : '\n${tokens.warnings.join('\n')}'}',
-      );
-    }
-
-    final outputFile = File(p.join(outputPath, _emitter.fileName));
-    final source = _emitter.emit(tokens);
-    var stale = false;
-    if (checkOnly) {
-      stale =
-          !outputFile.existsSync() ||
-          _significant(await outputFile.readAsString()) != _significant(source);
-    } else {
-      await Directory(outputPath).create(recursive: true);
-      // Left alone when identical: a rewrite bumps the mtime, which wakes
-      // the analyzer and hot reload for nothing, most often under --watch.
-      final unchanged =
-          outputFile.existsSync() && await outputFile.readAsString() == source;
-      if (!unchanged) await outputFile.writeAsString(source);
-    }
-
-    return ConversionResult(
-      inputFiles: files.map((f) => f.path).toList(growable: false),
-      outputFile: outputFile.path,
-      tokens: tokens,
-      isStale: stale,
-      reparsedFiles: reparsed.length,
+    return (
+      files: files,
+      reparsed: reparsed,
+      tokens: themes.isEmpty
+          ? _parser.parseDocuments(base)
+          : _parser.parseThemes(base, themes),
     );
   }
 
@@ -204,6 +232,13 @@ class TokenConverter {
     }
     return files;
   }
+
+  /// Whether the file on disk says what [source] does. Only Dart is
+  /// reformatted after generation; anything else differs if its text does.
+  bool _matches(String onDisk, String source) =>
+      _emitter.fileName.endsWith('.dart')
+      ? _significant(onDisk) == _significant(source)
+      : onDisk.replaceAll('\r\n', '\n') == source;
 
   /// [source] without what a formatter may change: whitespace and commas.
   /// String literals are kept as they are: a formatter never edits those.
