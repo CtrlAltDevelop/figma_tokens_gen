@@ -16,6 +16,7 @@ the Dart file it generates, without installing anything.
 [![license: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](https://github.com/CtrlAltDevelop/figma_tokens_gen/blob/main/LICENSE)
 [![live playground](https://img.shields.io/badge/playground-live-brightgreen)](https://ctrlaltdev.me/figma_tokens_gen/)
 [![Dart](https://img.shields.io/badge/Dart-%5E3.12-0175C2?logo=dart&logoColor=white)](https://dart.dev)
+[![Flutter](https://img.shields.io/badge/Flutter-%E2%89%A53.44.0-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
 [![last commit](https://img.shields.io/github/last-commit/CtrlAltDevelop/figma_tokens_gen/main)](https://github.com/CtrlAltDevelop/figma_tokens_gen/commits/main)
 
 Generate Flutter `Color` constants and palette maps from Figma design-token
