@@ -92,7 +92,7 @@ dart run figma_tokens_gen --input tokens --output lib/generated/theme
 | --- | --- | --- |
 | `-i, --input` | `tokens` | Directory (searched recursively) or a single JSON file |
 | `-o, --output` | `lib/generated/theme` | Directory the generated file is written to |
-| `-e, --emitter` | `colors` | What to generate: `colors` or `theme-extension` |
+| `-e, --emitter` | `colors` | What to generate: `colors`, `theme-extension`, `constants`, `material`, `css`, `scss`, `json`, `dtcg` or `markdown` |
 | `--class-name` | per emitter | Name of the generated class |
 | `--palette-class-name` | `AppColorPalette` | Name of the palette-map class (`colors` only) |
 | `--file-name` | per emitter | Name of the generated file |
@@ -100,7 +100,15 @@ dart run figma_tokens_gen --input tokens --output lib/generated/theme
 | `--no-palettes` | _(palettes on)_ | Skip the `Map<String, Color>` class (`colors` only) |
 | `-w, --watch` | off | Regenerate whenever a token file changes, until interrupted |
 | `--check` | off | Write nothing; exit non-zero if the generated file is missing or out of date |
-| `--theme name=path` | none | A theme: files merged over `--input` (`theme-extension` only). Repeatable |
+| `--theme name=path` | none | A theme: files merged over `--input` (every emitter but `colors`). Repeatable |
+| `--type`, `--exclude-type` | all | Token types to generate or leave out |
+| `--swatches` | off | Also declare `MaterialColor` swatches (`colors` only) |
+| `--header-file path` | built in | Doc comment of the generated Dart file |
+| `--prefix name` | none | Name prefix (`css` and `scss` only) |
+| `--css-dark-media` | off | The dark theme also applies under `prefers-color-scheme` (`css` only) |
+| `--stdout` | off | Print the generated file instead of writing it |
+| `--diff-format` | `text` | How `--diff` prints: `text`, `markdown` or `json` |
+| `--fail-on-removed` | off | Exit non-zero if `--diff` finds a removed token |
 | `--report path` | none | Write the invalid and unresolved tokens: JSON for `.json`, text otherwise, `-` to print |
 | `--strict` | off | Exit non-zero if any token was skipped |
 | `-q, --quiet` | off | Suppress progress output (warnings still print) |
@@ -420,6 +428,48 @@ For `material`, a colour named after a `ColorScheme` role (`primary`,
 `on-primary`) fills it; Material derives the rest from `primary`. A theme with
 `dark` in its name is a dark scheme.
 
+## Constants, SCSS, Markdown and DTCG output
+
+| Value | Writes | Class |
+| --- | --- | --- |
+| `constants` | `app_tokens.dart`: every token as a `static const` (`AppTokens.space4`), and a class per theme (`AppTokensDark`) | `DartConstantsEmitter` |
+| `scss` | `_tokens.scss`: `$color-primary`, themes as `$dark-color-primary` | `ScssEmitter` |
+| `markdown` | `tokens.md`: a table per token type, a column per theme | `MarkdownEmitter` |
+| `dtcg` | `tokens.tokens.json`: nested W3C design tokens with aliases resolved | `DtcgEmitter` |
+
+`dtcg` converts a legacy or mixed export into one clean shape that this package
+reads back. Themes are written under `$extensions.figma_tokens_gen.themes` for
+other tools; reading the file back loads the default theme only.
+
+## Swatches
+
+`--swatches` (`DartColorsEmitter(emitSwatches: true)`) adds a `MaterialColor`
+for every group of shades named `50`, `100` … `900` that has a `500`:
+
+```dart
+static const MaterialColor blueSwatch = MaterialColor(0xFF2196F3, <int, Color>{
+  100: Color(0xFFBBDEFB),
+  500: Color(0xFF2196F3),
+});
+```
+
+## CSS and SCSS options
+
+`--prefix ds` (`prefix: 'ds'`) gives `--ds-color-primary`. `--css-dark-media`
+(`CssVariablesEmitter(darkMediaQuery: true)`) repeats the dark theme (the one
+named `dark`, else the first with `dark` in its name) under
+`@media (prefers-color-scheme: dark)`, applied while the page sets no
+`data-theme`.
+
+## Filtering types and printing the output
+
+`--type color,dimension` or `--exclude-type shadow` narrows by token type
+(`color`, `dimension`, `typography`, `shadow`, `gradient`, `border`,
+`duration`, `cubicBezier`, `opacity`); in code,
+`tokens.filterTypes(include: {'color'})`. `--stdout` prints the generated file
+and writes nothing; in code, `convert(dryRun: true)` and read `result.source`.
+`--header-file` replaces the doc comment of the Dart emitters' files.
+
 ## Filtering categories
 
 `--include color,space` generates only those categories, `--exclude motion`
@@ -464,6 +514,11 @@ dart run figma_tokens_gen --diff previous-tokens       # added, removed, changed
 
 `--diff` compares the default theme. In code: `checkContrast(tokens)` and
 `TokenDiff.between(before, after)`.
+
+For CI, `--diff-format markdown` prints a table to post on a pull request
+(`TokenDiff.toMarkdown()`), `json` the same as data (both leave the progress
+report out, so the output can be piped), and `--fail-on-removed`
+fails the run when a token has disappeared.
 
 ## Multiple files
 
