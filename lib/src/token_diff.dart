@@ -68,6 +68,30 @@ class TokenDiff {
     ].join('\n');
   }
 
+  /// The changes as a Markdown table, for a pull-request comment.
+  String toMarkdown() {
+    if (isEmpty) return 'No token changes.\n';
+    String cell(Object? value) => value == null
+        ? ''
+        : (value is String ? value : jsonEncode(value))
+            .replaceAll('|', r'\|')
+            .replaceAll('<', '&lt;')
+            .replaceAll(RegExp(r'[\r\n]+'), ' ');
+    String row(String change, TokenChange c) => '| $change | ${cell(c.name)} | '
+        '${c.type} | ${cell(c.before)} | ${cell(c.after)} |';
+    return [
+      '**${added.length} added, ${removed.length} removed, '
+          '${changed.length} changed.**',
+      '',
+      '| Change | Token | Type | Before | After |',
+      '| --- | --- | --- | --- | --- |',
+      for (final c in added) row('added', c),
+      for (final c in removed) row('removed', c),
+      for (final c in changed) row('changed', c),
+      '',
+    ].join('\n');
+  }
+
   Map<String, Object?> toJson() {
     List<Map<String, Object?>> list(List<TokenChange> changes) => [
           for (final c in changes)

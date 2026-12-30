@@ -17,6 +17,7 @@ class ConversionResult {
     required this.tokens,
     this.isStale = false,
     this.reparsedFiles = 0,
+    this.source = '',
   });
 
   /// Paths of the token files that were read, in the order they were read.
@@ -30,6 +31,9 @@ class ConversionResult {
   /// Only ever `true` after a check-only run: the file on disk does not match
   /// what the tokens would generate, or does not exist.
   final bool isStale;
+
+  /// The generated text, whether or not it was written.
+  final String source;
 
   /// How many token files were read and decoded for this run. A converter
   /// keeps what it decoded, so a repeated run — `--watch` — rereads only the
@@ -101,6 +105,10 @@ class TokenConverter {
   /// whether the file on disk is out of date. Whitespace and commas are
   /// ignored in the comparison, so a `dart format` pass over the output does
   /// not read as drift.
+  ///
+  /// [includeTypes] and [excludeTypes] narrow the token types, as
+  /// `filterTypes` does. With [dryRun] nothing is read from or written to
+  /// [outputPath]; the text is in [ConversionResult.source].
   Future<ConversionResult> convert({
     required String inputPath,
     required String outputPath,
@@ -108,20 +116,29 @@ class TokenConverter {
     Map<String, String> themePaths = const {},
     Set<String> includeCategories = const {},
     Set<String> excludeCategories = const {},
+    Set<String> includeTypes = const {},
+    Set<String> excludeTypes = const {},
+    bool dryRun = false,
   }) async {
     final read = await _read(inputPath, themePaths);
     final files = read.files;
     final reparsed = read.reparsed;
-    final tokens = read.tokens.filterCategories(
-      include: includeCategories,
-      exclude: excludeCategories,
-    );
+    final tokens = read.tokens
+        .filterCategories(
+          include: includeCategories,
+          exclude: excludeCategories,
+        )
+        .filterTypes(include: includeTypes, exclude: excludeTypes);
     if (tokens.isEmpty) {
       throw ConversionException(
         'Parsed ${files.length} file(s) but found no colour tokens. '
         'Check that values are under a "\$value" or "value" key'
-        '${includeCategories.isEmpty && excludeCategories.isEmpty ? '' : ', '
-            'and the include and exclude filters'}.'
+        '${[
+          includeCategories,
+          excludeCategories,
+          includeTypes,
+          excludeTypes,
+        ].every((f) => f.isEmpty) ? '' : ', and the include and exclude filters'}.'
         '${tokens.warnings.isEmpty ? '' : '\n${tokens.warnings.join('\n')}'}',
       );
     }
@@ -131,7 +148,7 @@ class TokenConverter {
     if (checkOnly) {
       stale = !outputFile.existsSync() ||
           !_matches(await outputFile.readAsString(), source);
-    } else {
+    } else if (!dryRun) {
       await Directory(outputPath).create(recursive: true);
       // Left alone when identical: a rewrite bumps the mtime, which wakes
       // the analyzer and hot reload for nothing, most often under --watch.
@@ -146,6 +163,7 @@ class TokenConverter {
       tokens: tokens,
       isStale: stale,
       reparsedFiles: reparsed.length,
+      source: source,
     );
   }
 

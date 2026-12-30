@@ -43,6 +43,26 @@ Future<void> main(List<String> arguments) async {
     return;
   }
 
+  final toStdout = args.flag('stdout');
+  final diffBase = args.option('diff');
+  if (toStdout && (check || diffBase != null || args.option('report') == '-')) {
+    _fail('--stdout cannot be combined with --check, --diff or --report -.');
+    return;
+  }
+  if (args.flag('fail-on-removed') && diffBase == null) {
+    _fail('--fail-on-removed needs --diff.');
+    return;
+  }
+
+  final String? header;
+  try {
+    final path = args.option('header-file');
+    header = path == null ? null : _headerFrom(path);
+  } on FileSystemException catch (e) {
+    _fail('${e.message} (${e.path})');
+    return;
+  }
+
   final input = args.option('input')!;
   final output = args.option('output')!;
 
@@ -72,7 +92,7 @@ Future<void> main(List<String> arguments) async {
   );
   final converter = TokenConverter(
     parser: tokenParser,
-    emitter: _emitterFrom(args),
+    emitter: _emitterFrom(args, header),
   );
 
   Future<void> generate() => _generate(
@@ -89,13 +109,22 @@ Future<void> main(List<String> arguments) async {
         contrast: args.flag('contrast') || contrastPairs.isNotEmpty,
         contrastPairs: contrastPairs,
         minContrast: minContrast,
-        diffBase: args.option('diff'),
+        diffBase: diffBase,
+        diffFormat: args.option('diff-format')!,
+        failOnRemoved: args.flag('fail-on-removed'),
+        includeTypes: args.multiOption('type').toSet(),
+        excludeTypes: args.multiOption('exclude-type').toSet(),
+        toStdout: toStdout,
         parser: tokenParser,
       );
 
   await generate();
   if (watch) {
-    await _watch([input, ...themes.values], generate, quiet: quiet);
+    await _watch(
+      [input, ...themes.values],
+      generate,
+      quiet: quiet || toStdout,
+    );
   }
 }
 
@@ -151,6 +180,13 @@ List<String> configArguments(
   return out;
 }
 
+/// The doc comment in the file at [path].
+String _headerFrom(String path) => const LineSplitter()
+    .convert(File(path).readAsStringSync().trimRight())
+    .join(
+      '\n',
+    );
+
 /// Parses `--contrast-pair foreground=background`.
 (String, String) _pairFrom(String value) {
   final parts = value.split('=');
@@ -184,7 +220,7 @@ Map<String, String> _themesFrom(List<String> values) {
 /// `--class-name` and `--file-name` have no single default: each emitter
 /// writes a different kind of file, so an unset option falls back to that
 /// emitter's own name rather than the colour class's.
-TokenEmitter _emitterFrom(ArgResults args) {
+TokenEmitter _emitterFrom(ArgResults args, String? header) {
   final name = args.option('emitter')!;
   final className = args.option('class-name');
   final fileName = args.option('file-name');
@@ -197,15 +233,34 @@ TokenEmitter _emitterFrom(ArgResults args) {
         fileName: fileName ?? DartColorsEmitter.defaultFileName,
         materialImport: materialImport,
         emitPalettes: args.flag('palettes'),
+        emitSwatches: args.flag('swatches'),
+        header: header,
       ),
     'theme-extension' => ThemeExtensionEmitter(
         className: className ?? ThemeExtensionEmitter.defaultClassName,
         fileName: fileName ?? ThemeExtensionEmitter.defaultFileName,
         materialImport: materialImport,
+        header: header,
+      ),
+    'constants' => DartConstantsEmitter(
+        className: className ?? DartConstantsEmitter.defaultClassName,
+        fileName: fileName ?? DartConstantsEmitter.defaultFileName,
+        materialImport: materialImport,
+        header: header,
       ),
     'css' => CssVariablesEmitter(
         fileName: fileName ?? CssVariablesEmitter.defaultFileName,
+        prefix: args.option('prefix') ?? '',
+        darkMediaQuery: args.flag('css-dark-media'),
       ),
+    'scss' => ScssEmitter(
+        fileName: fileName ?? ScssEmitter.defaultFileName,
+        prefix: args.option('prefix') ?? '',
+      ),
+    'markdown' => MarkdownEmitter(
+        fileName: fileName ?? MarkdownEmitter.defaultFileName,
+      ),
+    'dtcg' => DtcgEmitter(fileName: fileName ?? DtcgEmitter.defaultFileName),
     'json' => JsonManifestEmitter(
         fileName: fileName ?? JsonManifestEmitter.defaultFileName,
       ),
@@ -213,6 +268,7 @@ TokenEmitter _emitterFrom(ArgResults args) {
         className: className ?? MaterialThemeEmitter.defaultClassName,
         fileName: fileName ?? MaterialThemeEmitter.defaultFileName,
         materialImport: materialImport,
+        header: header,
       ),
     // Unreachable: the parser rejects anything outside `allowed` first.
     _ => throw ArgumentError.value(name, 'emitter', 'Unknown emitter'),
@@ -237,6 +293,11 @@ Future<void> _generate(
   List<(String, String)> contrastPairs = const [],
   double minContrast = 4.5,
   String? diffBase,
+  String diffFormat = 'text',
+  bool failOnRemoved = false,
+  Set<String> includeTypes = const {},
+  Set<String> excludeTypes = const {},
+  bool toStdout = false,
 }) async {
   try {
     final result = await converter.convert(
@@ -246,6 +307,9 @@ Future<void> _generate(
       themePaths: themes,
       includeCategories: include,
       excludeCategories: exclude,
+      includeTypes: includeTypes,
+      excludeTypes: excludeTypes,
+      dryRun: toStdout,
     );
     final warnings = [
       ...result.warnings,
@@ -258,15 +322,23 @@ Future<void> _generate(
           if (!checked.passes) '$checked',
     ];
     _reportWarnings(warnings);
+    var removed = 0;
     if (diffBase != null) {
       // A converter of its own, so --watch keeps its cache of the input.
       final before = await TokenConverter(parser: parser).load(diffBase);
-      stdout.write(
-        TokenDiff.between(
-          before.filterCategories(include: include, exclude: exclude),
-          result.tokens,
-        ).toText(),
+      final diff = TokenDiff.between(
+        before
+            .filterCategories(include: include, exclude: exclude)
+            .filterTypes(include: includeTypes, exclude: excludeTypes),
+        result.tokens,
       );
+      removed = diff.removed.length;
+      stdout.write(switch (diffFormat) {
+        'markdown' => diff.toMarkdown(),
+        'json' => '${const JsonEncoder.withIndent('  ').convert(diff.toJson())}'
+            '\n',
+        _ => diff.toText(),
+      });
     }
     if (reportPath != null) await _writeReport(result.tokens, reportPath);
     if (result.isStale) {
@@ -276,7 +348,15 @@ Future<void> _generate(
       );
       return;
     }
-    if (!quiet) _report(result, check: check);
+    if (toStdout) {
+      stdout.write(result.source);
+    } else if (!quiet && (diffBase == null || diffFormat == 'text')) {
+      // A Markdown or JSON diff is piped onward; progress would corrupt it.
+      _report(result, check: check);
+    }
+    if (failOnRemoved && removed > 0) {
+      _fail('$removed token(s) removed with --fail-on-removed.');
+    }
     if (strict && warnings.isNotEmpty) {
       _fail('${warnings.length} warning(s) with --strict.');
     }
@@ -418,6 +498,18 @@ Future<void> rebuildOn(
   await subscription.cancel();
 }
 
+const _tokenTypes = [
+  'color',
+  'dimension',
+  'typography',
+  'shadow',
+  'gradient',
+  'border',
+  'duration',
+  'cubicBezier',
+  'opacity',
+];
+
 ArgParser _buildArgParser() => ArgParser()
   ..addOption(
     'input',
@@ -437,7 +529,17 @@ ArgParser _buildArgParser() => ArgParser()
     'emitter',
     abbr: 'e',
     defaultsTo: 'colors',
-    allowed: ['colors', 'theme-extension', 'material', 'css', 'json'],
+    allowed: [
+      'colors',
+      'theme-extension',
+      'constants',
+      'material',
+      'css',
+      'scss',
+      'json',
+      'dtcg',
+      'markdown',
+    ],
     allowedHelp: {
       'colors': 'A class of static const Color members, plus palette maps.',
       'theme-extension':
@@ -445,7 +547,11 @@ ArgParser _buildArgParser() => ArgParser()
               'and shadows that travels with the theme and animates\n'
               'between light and dark.',
       'material': 'A ColorScheme and ThemeData per theme.',
+      'constants': 'Every token as a static const member.',
       'css': 'CSS custom properties.',
+      'scss': 'SCSS variables.',
+      'dtcg': 'W3C design-token JSON, aliases resolved.',
+      'markdown': 'A reference table of the tokens.',
       'json': 'A JSON manifest of the resolved tokens.',
     },
     help: 'What to generate.',
@@ -508,6 +614,43 @@ ArgParser _buildArgParser() => ArgParser()
     help: 'Leave these categories out.',
     valueHelp: 'category',
   )
+  ..addMultiOption(
+    'type',
+    help: 'Only generate these token types.',
+    allowed: _tokenTypes,
+  )
+  ..addMultiOption(
+    'exclude-type',
+    help: 'Leave these token types out.',
+    allowed: _tokenTypes,
+  )
+  ..addOption(
+    'header-file',
+    help: 'Text replacing the doc comment of a generated Dart file.',
+    valueHelp: 'path',
+  )
+  ..addOption(
+    'prefix',
+    help: 'Prefix for names. (--emitter css and scss only.)',
+    valueHelp: 'name',
+  )
+  ..addFlag(
+    'css-dark-media',
+    negatable: false,
+    help: 'Also apply the dark theme under prefers-color-scheme.\n'
+        '(--emitter css only.)',
+  )
+  ..addFlag(
+    'swatches',
+    negatable: false,
+    help: 'Also declare a MaterialColor per group of 50–900 shades.\n'
+        '(--emitter colors only.)',
+  )
+  ..addFlag(
+    'stdout',
+    negatable: false,
+    help: 'Print the generated file instead of writing it.',
+  )
   ..addFlag(
     'color-modifiers',
     negatable: false,
@@ -533,6 +676,17 @@ ArgParser _buildArgParser() => ArgParser()
     'diff',
     help: 'Print how the tokens differ from those at this path.',
     valueHelp: 'path',
+  )
+  ..addOption(
+    'diff-format',
+    defaultsTo: 'text',
+    allowed: ['text', 'markdown', 'json'],
+    help: 'How --diff is printed. markdown and json print only the diff.',
+  )
+  ..addFlag(
+    'fail-on-removed',
+    negatable: false,
+    help: 'Exit non-zero if --diff finds a removed token.',
   )
   ..addFlag(
     'palettes',
