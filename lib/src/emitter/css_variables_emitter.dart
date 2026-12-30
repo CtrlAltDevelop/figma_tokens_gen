@@ -16,7 +16,20 @@ import 'token_emitter.dart';
 /// Lengths are in `px`, durations in `ms`; a text style becomes one property
 /// per part (`--type-body-font-size`).
 class CssVariablesEmitter implements TokenEmitter {
-  const CssVariablesEmitter({this.fileName = defaultFileName});
+  /// Creates an emitter writing [fileName].
+  const CssVariablesEmitter({
+    this.fileName = defaultFileName,
+    this.prefix = '',
+    this.darkMediaQuery = false,
+  });
+
+  /// Put in front of every property name: `ds` gives `--ds-color-primary`.
+  final String prefix;
+
+  /// Also writes the dark theme — the one named `dark`, else the first with
+  /// `dark` in its name — under `@media (prefers-color-scheme: dark)`, for
+  /// pages that set no `data-theme`.
+  final bool darkMediaQuery;
 
   static const String defaultFileName = 'tokens.css';
 
@@ -35,26 +48,49 @@ class CssVariablesEmitter implements TokenEmitter {
     final names = <String, String>{};
     final values = _declarations(tokens);
     for (final key in values.keys) {
-      names[key] = uniqueName(_propertyName(key), taken);
+      names[key] = uniqueName(_prefixed(prefix, _propertyName(key)), taken);
     }
     _writeBlock(buffer, ':root', {
       for (final entry in values.entries) names[entry.key]!: entry.value,
     });
 
+    // One only: a second block would override the first for every dark page.
+    final darkThemes = tokens.themes.keys
+        .where((name) => name.toLowerCase().contains('dark'))
+        .toList();
+    final systemDark = darkThemes.firstWhere(
+      (name) => name.toLowerCase() == 'dark',
+      orElse: () => darkThemes.isEmpty ? '' : darkThemes.first,
+    );
+
     for (final theme in tokens.themes.entries) {
-      final themed = _declarations(theme.value);
+      final changed = {
+        for (final entry in _declarations(theme.value).entries)
+          if (names.containsKey(entry.key) && values[entry.key] != entry.value)
+            names[entry.key]!: entry.value,
+      };
       _writeBlock(
         buffer,
         '[data-theme="${theme.key.replaceAll(RegExp(r'["\\\n\r]'), '')}"]',
-        {
-          for (final entry in themed.entries)
-            if (names.containsKey(entry.key) &&
-                values[entry.key] != entry.value)
-              names[entry.key]!: entry.value,
-        },
+        changed,
       );
+      if (darkMediaQuery && theme.key == systemDark) {
+        buffer
+          ..writeln()
+          ..writeln('@media (prefers-color-scheme: dark) {');
+        _writeBlock(buffer, ':root:not([data-theme])', changed);
+        buffer.writeln('}');
+      }
     }
     return buffer.toString();
+  }
+
+  static String _prefixed(String prefix, String name) {
+    final clean = Naming.words(prefix)
+        .map((word) => word.toLowerCase())
+        .join('-')
+        .replaceAll(_illegal, '');
+    return clean.isEmpty ? name : '$clean-$name';
   }
 
   static void _writeBlock(
@@ -148,5 +184,57 @@ class CssVariablesEmitter implements TokenEmitter {
       default:
         return _number(value);
     }
+  }
+}
+
+/// Emits every token as a SCSS variable, `$color-primary: #6750A4;`, and each
+/// theme's changes as `$dark-color-primary`. Values are written as
+/// [CssVariablesEmitter] writes them.
+class ScssEmitter implements TokenEmitter {
+  /// Creates an emitter writing [fileName].
+  const ScssEmitter({this.fileName = defaultFileName, this.prefix = ''});
+
+  /// The file this emitter writes.
+  static const String defaultFileName = '_tokens.scss';
+
+  /// Put in front of every variable name.
+  final String prefix;
+
+  @override
+  final String fileName;
+
+  @override
+  String emit(TokenSet tokens) {
+    final buffer = StringBuffer()
+      ..writeln('// GENERATED CODE - DO NOT MODIFY BY HAND')
+      ..writeln('// Regenerate with: dart run figma_tokens_gen');
+    final taken = <String>{};
+    final names = <String, String>{};
+    // A SCSS identifier may not open with a digit.
+    String declare(String name) => uniqueName(
+          name.startsWith(RegExp('[0-9]')) ? '_$name' : name,
+          taken,
+        );
+
+    final values = CssVariablesEmitter._declarations(tokens);
+    for (final entry in values.entries) {
+      names[entry.key] = declare(
+        CssVariablesEmitter._prefixed(
+          prefix,
+          CssVariablesEmitter._propertyName(entry.key),
+        ),
+      );
+      buffer.writeln('\$${names[entry.key]}: ${entry.value};');
+    }
+    for (final theme in tokens.themes.entries) {
+      final themed = CssVariablesEmitter._declarations(theme.value);
+      for (final entry in themed.entries) {
+        final name = names[entry.key];
+        if (name == null || values[entry.key] == entry.value) continue;
+        final scoped = declare(CssVariablesEmitter._prefixed(theme.key, name));
+        buffer.writeln('\$$scoped: ${entry.value};');
+      }
+    }
+    return buffer.toString();
   }
 }
