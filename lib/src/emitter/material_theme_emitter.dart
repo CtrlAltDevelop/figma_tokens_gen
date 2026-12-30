@@ -77,7 +77,7 @@ class MaterialThemeEmitter implements TokenEmitter {
       header: header,
     );
     buffer.writeln('abstract final class $className {');
-    final taken = <String>{};
+    final taken = {...objectMembers};
     _writeTheme(buffer, uniqueName('figma', taken), tokens);
     for (final theme in tokens.themes.entries) {
       final name = uniqueName(

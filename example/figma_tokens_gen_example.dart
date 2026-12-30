@@ -44,6 +44,9 @@ Future<void> main() async {
     for (final category in result.tokens.categories) {
       stdout.writeln('  ${category.name}: ${category.tokens.length}');
     }
+
+    // The same tokens in any other shape, without writing a file.
+    stdout.writeln(const ScssEmitter(prefix: 'brand').emit(result.tokens));
   } on ConversionException catch (e) {
     stderr.writeln('Conversion failed: ${e.message}');
     exitCode = 1;

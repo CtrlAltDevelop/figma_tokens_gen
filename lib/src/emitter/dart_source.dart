@@ -95,8 +95,21 @@ String renameNote(
   String emitted, {
   String against = 'token in this category',
 }) =>
-    '$indent// `$authored` collides with an earlier $against.\n'
+    '$indent// `${commentSafe(authored)}` collides with an earlier $against.\n'
     '$indent// Renamed to `$emitted`.\n';
+
+/// Members every Dart class already has; a static or field of one of these
+/// names would not compile.
+const Set<String> objectMembers = {
+  'hashCode',
+  'noSuchMethod',
+  'runtimeType',
+  'toString',
+};
+
+/// [text] on one line, so a token name cannot end the comment it is written in.
+String commentSafe(String text) =>
+    text.replaceAll(RegExp('[\r\n\u2028\u2029]+'), ' ');
 
 /// [name], or [fallback] when the authored name held nothing a Dart
 /// identifier can be made from.

@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.6.0 - 2026-12-30
+
+### Added
+
+- `constants`, `scss`, `markdown` and `dtcg` emitters (`DartConstantsEmitter`,
+  `ScssEmitter`, `MarkdownEmitter`, `DtcgEmitter`).
+- `--swatches` / `DartColorsEmitter.emitSwatches`: `MaterialColor` swatches.
+- `--prefix` and `--css-dark-media` / `CssVariablesEmitter.prefix` and
+  `darkMediaQuery`.
+- `--type` / `--exclude-type`, `TokenSet.filterTypes`, and
+  `TokenConverter.convert(includeTypes:, excludeTypes:)`.
+- `--stdout`, `convert(dryRun: true)` and `ConversionResult.source`.
+- `--header-file`.
+- `--diff-format markdown|json` / `TokenDiff.toMarkdown`, and
+  `--fail-on-removed`.
+
+### Fixed
+
+- In a 0–255 `{"r", "g", "b"}` colour, a channel of `1` was read as 255.
+- `NaN` or infinite values crashed the run or were written into the generated
+  file; they are now skipped and reported.
+- A newline in a category or token name broke out of the generated comment.
+- A token named `hashCode`, `toString`, `copyWith`, `type` and the like, or
+  like a theme, generated a file that did not compile; it is now renamed.
+- Comments in a config file with CRLF line endings became part of the value.
+- Large exports could fail with "Too many open files".
+
+### Performance
+
+- Dimension expressions that reference each other are evaluated once per
+  token; their cost grew exponentially with the length of the chain.
+
 ## 1.5.1
 
 No change to the package's API or behaviour.

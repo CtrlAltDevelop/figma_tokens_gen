@@ -461,6 +461,9 @@ class TokenParser {
     return evaluateExpression(raw, (term) {
       final reference = _referenceOf(term);
       if (reference == null) return DesignValueParser.dimension(term);
+      // Without this, `b = {a} + {a}`, `c = {b} + {b}`… doubles every step.
+      final known = sink.dimensions[reference];
+      if (known != null) return known;
       if (visiting.contains(reference) || visiting.length >= maxAliasHops) {
         return null;
       }
@@ -471,13 +474,15 @@ class TokenParser {
         label: label,
         sink: sink,
       );
-      return _dimensionOf(
+      final value = _dimensionOf(
         found?.raw,
         root: root,
         label: label,
         sink: sink,
         visiting: {...visiting, reference},
       );
+      if (value != null) sink.dimensions[reference] = value;
+      return value;
     });
   }
 
@@ -768,6 +773,9 @@ class _Sink {
   final easings = <EasingToken>[];
   final opacities = <OpacityToken>[];
   final issues = <TokenIssue>[];
+
+  /// Referenced dimensions already worked out.
+  final dimensions = <String, double>{};
 
   void issue(TokenIssueKind kind, String token, String message) =>
       issues.add(TokenIssue(kind: kind, token: token, message: message));

@@ -54,9 +54,12 @@ abstract final class ColorValueParser {
       return r == null || g == null || b == null ? null : (r, g, b);
     }
 
-    final r = _channel(map['r']);
-    final g = _channel(map['g']);
-    final b = _channel(map['b']);
+    // One scale for all three: in a 0..255 colour, a channel of 1 is 1.
+    final bytes =
+        ['r', 'g', 'b'].any((k) => (_number(map[k]) ?? 0) > _floatLimit);
+    final r = _channel(map['r'], bytes: bytes);
+    final g = _channel(map['g'], bytes: bytes);
+    final b = _channel(map['b'], bytes: bytes);
     return r == null || g == null || b == null ? null : (r, g, b);
   }
 
@@ -80,7 +83,9 @@ abstract final class ColorValueParser {
     for (final arg in args) {
       final parsed = _functionArgument.firstMatch(arg);
       if (parsed == null) return null;
-      numbers.add((double.parse(parsed[1]!), parsed[2]));
+      final number = double.parse(parsed[1]!);
+      if (!number.isFinite) return null;
+      numbers.add((number, parsed[2]));
     }
 
     int alpha = 255;
@@ -153,20 +158,32 @@ abstract final class ColorValueParser {
     return (parsed << 24) | (argb & 0x00FFFFFF);
   }
 
+  /// The most a 0..1 channel may read and still be one: float exports carry
+  /// rounding noise such as 1.0000001.
+  static const double _floatLimit = 1.5;
+
   /// Normalises a channel that may be expressed as 0..1 or 0..255.
   ///
   /// Returns [fallback] when [value] is not a number at all, so a caller can
   /// distinguish "absent" from "present but unparseable" by passing `null`.
-  static int? _channel(Object? value, {int? fallback}) {
+  static int? _channel(Object? value, {int? fallback, bool bytes = false}) {
+    final number = _number(value);
+    if (number == null) return fallback;
+    // A value of exactly 1 is ambiguous; Figma's float form is by far the
+    // more common producer of it, so treat it as normalised.
+    final scaled = !bytes && number <= _floatLimit
+        ? (number * 255).round()
+        : number.round();
+    return scaled.clamp(0, 255);
+  }
+
+  /// [value] as a finite number, or `null`.
+  static num? _number(Object? value) {
     final number = switch (value) {
       final num n => n,
       final String s => num.tryParse(s),
       _ => null,
     };
-    if (number == null) return fallback;
-    // A value of exactly 1 is ambiguous; Figma's float form is by far the
-    // more common producer of it, so treat <= 1 as normalised.
-    final scaled = number <= 1 ? (number * 255).round() : number.round();
-    return scaled.clamp(0, 255);
+    return number != null && number.isFinite ? number : null;
   }
 }

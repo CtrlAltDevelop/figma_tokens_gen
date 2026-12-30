@@ -34,20 +34,22 @@ abstract final class DesignValueParser {
 
   /// A number, or a string like `4px`, `1.5rem`, `12`. `null` otherwise.
   static double? dimension(Object? raw) {
-    if (raw is num) return raw.toDouble();
+    if (raw is num) return _finite(raw.toDouble());
     if (raw is! String) return null;
     final match = _length.firstMatch(raw.trim());
     if (match == null) return null;
     final number = double.parse(match.group(1)!);
     final unit = match.group(2)?.toLowerCase();
-    return (unit == 'rem' || unit == 'em') ? number * _remInPixels : number;
+    return _finite(
+      (unit == 'rem' || unit == 'em') ? number * _remInPixels : number,
+    );
   }
 
   /// A CSS weight (`700`, `"700"`) or a name (`"Bold"`, `"semi bold"`),
   /// snapped to the nine weights Flutter has. `null` if unreadable.
   static int? fontWeight(Object? raw) {
     final int? weight;
-    if (raw is num) {
+    if (raw is num && raw.isFinite) {
       weight = raw.round();
     } else if (raw is String) {
       final key = raw.toLowerCase().replaceAll(RegExp(r'[\s_-]'), '');
@@ -62,19 +64,21 @@ abstract final class DesignValueParser {
   /// A line height as a multiple of the font size: `1.5`, `"150%"`, or, given
   /// the [fontSize] it divides, `"24px"`.
   static double? lineHeight(Object? raw, {double? fontSize}) {
-    if (raw is num) return raw.toDouble();
+    if (raw is num) return _finite(raw.toDouble());
     if (raw is! String) return null;
     final text = raw.trim();
     if (text.endsWith('%')) {
       final percent = double.tryParse(text.substring(0, text.length - 1));
-      return percent == null ? null : percent / 100;
+      return percent == null ? null : _finite(percent / 100);
     }
     final match = _length.firstMatch(text);
     if (match == null) return null;
     final number = double.parse(match.group(1)!);
-    if (match.group(2) == null) return number;
-    final pixels = dimension(text)!;
-    return (fontSize == null || fontSize == 0) ? null : pixels / fontSize;
+    if (match.group(2) == null) return _finite(number);
+    final pixels = dimension(text);
+    return (pixels == null || fontSize == null || fontSize == 0)
+        ? null
+        : _finite(pixels / fontSize);
   }
 
   /// A text style from a map of its parts, or `null` if it has none or one is
@@ -186,7 +190,7 @@ abstract final class DesignValueParser {
             '',
           );
       final parsed = double.tryParse(text);
-      if (parsed == null) return null;
+      if (parsed == null || !parsed.isFinite) return null;
       angle = parsed;
     }
 
@@ -238,7 +242,7 @@ abstract final class DesignValueParser {
         : (raw is String ? _time.firstMatch(raw.trim()) : null);
     if (match == null) return null;
     final number = double.parse(match.group(1)!);
-    if (number < 0) return null;
+    if (number < 0 || !(number * 1000000).isFinite) return null;
     final seconds = match.group(2)?.toLowerCase() == 's';
     return (number * (seconds ? 1000000 : 1000)).round();
   }
@@ -248,7 +252,7 @@ abstract final class DesignValueParser {
   static List<double>? easing(Object? raw, Object? Function(Object?) deref) {
     if (raw is! List || raw.length != 4) return null;
     final points = [for (final v in raw) deref(v)];
-    if (points.any((v) => v is! num)) return null;
+    if (points.any((v) => v is! num || !v.isFinite)) return null;
     final n = [for (final v in points) (v as num).toDouble()];
     if (n[0] < 0 || n[0] > 1 || n[2] < 0 || n[2] > 1) return null;
     return n;
@@ -269,7 +273,9 @@ abstract final class DesignValueParser {
     } else {
       return null;
     }
-    if (value == null || value < 0 || value > 1) return null;
+    if (value == null || !value.isFinite || value < 0 || value > 1) {
+      return null;
+    }
     // Percentages divide into binary noise: 8 / 100 is not 0.08 exactly.
     return double.parse(value.toStringAsFixed(6));
   }
@@ -306,16 +312,20 @@ abstract final class DesignValueParser {
     );
   }
 
+  /// NaN and the infinities have no literal a generated file could hold.
+  static double? _finite(double? value) =>
+      value != null && value.isFinite ? value : null;
+
   /// `0.5`, `"0.5"` or `"50%"` as 0.5; `null` when absent or unreadable.
   static double? _position(Object? raw) {
-    if (raw is num) return raw.toDouble();
+    if (raw is num) return _finite(raw.toDouble());
     if (raw is! String) return null;
     final text = raw.trim();
     if (text.endsWith('%')) {
       final percent = double.tryParse(text.substring(0, text.length - 1));
-      return percent == null ? null : percent / 100;
+      return percent == null ? null : _finite(percent / 100);
     }
-    return double.tryParse(text);
+    return _finite(double.tryParse(text));
   }
 
   /// Absent is `null` (use the default); present but unreadable is NaN.

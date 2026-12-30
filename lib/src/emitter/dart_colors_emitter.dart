@@ -13,6 +13,7 @@ class DartColorsEmitter implements TokenEmitter {
     this.materialImport = defaultMaterialImport,
     this.emitPalettes = true,
     this.header,
+    this.emitSwatches = false,
   });
 
   static const String defaultClassName = 'AppColors';
@@ -40,6 +41,11 @@ class DartColorsEmitter implements TokenEmitter {
 
   /// Whether to also emit the `Map<String, Color>` palette class.
   final bool emitPalettes;
+
+  /// Whether to also declare a `MaterialColor` for every group of shades —
+  /// tokens named `50`, `100` … `900` that include a `500`. `blue/500` in
+  /// `color` gives `colorBlueSwatch`.
+  final bool emitSwatches;
 
   /// Replaces the default doc comment at the top of the file.
   final String? header;
@@ -70,13 +76,13 @@ class DartColorsEmitter implements TokenEmitter {
 
   String _membersOf(TokenSet tokens) {
     final buffer = StringBuffer();
-    final taken = <String>{};
+    final taken = {...objectMembers};
     var first = true;
     for (final category in tokens.categories) {
       if (category.isEmpty) continue;
       if (!first) buffer.writeln();
       first = false;
-      buffer.writeln('  // ${category.name}');
+      buffer.writeln('  // ${commentSafe(category.name)}');
       // Converted once for the whole category rather than once per token.
       final categoryPart = Naming.toLowerCamelCase(category.name);
       for (final token in category.tokens) {
@@ -93,7 +99,51 @@ class DartColorsEmitter implements TokenEmitter {
         );
       }
     }
+    if (emitSwatches) _writeSwatches(buffer, tokens, taken);
     return buffer.toString();
+  }
+
+  static const Set<String> _shades = {
+    '50', '100', '200', '300', '400', '500', '600', '700', '800', '900', //
+  };
+
+  void _writeSwatches(
+    StringBuffer buffer,
+    TokenSet tokens,
+    Set<String> taken,
+  ) {
+    for (final category in tokens.categories) {
+      final groups = <String, Map<String, ColorToken>>{};
+      for (final token in category.tokens) {
+        final slash = token.name.lastIndexOf('/');
+        final shade = token.name.substring(slash + 1);
+        if (!_shades.contains(shade)) continue;
+        final group = slash < 0 ? '' : token.name.substring(0, slash);
+        groups.putIfAbsent(group, () => {})[shade] = token;
+      }
+      for (final MapEntry(key: group, value: shades) in groups.entries) {
+        final primary = shades['500'];
+        if (primary == null) continue;
+        final base = orFallback(
+          Naming.memberName(category.name, group),
+          'color',
+        );
+        final name = uniqueName('${base}Swatch', taken);
+        buffer
+          ..writeln()
+          ..writeln(
+            '  static const MaterialColor $name = '
+            'MaterialColor(${primary.hexLiteral}, <int, Color>{',
+          );
+        for (final shade in _shades) {
+          final token = shades[shade];
+          if (token != null) {
+            buffer.writeln('    $shade: Color(${token.hexLiteral}),');
+          }
+        }
+        buffer.writeln('  });');
+      }
+    }
   }
 
   void _writePaletteClass(StringBuffer buffer, TokenSet tokens) {
@@ -102,7 +152,7 @@ class DartColorsEmitter implements TokenEmitter {
       ..writeln('abstract final class $paletteClassName {');
 
     var first = true;
-    final takenFields = <String>{};
+    final takenFields = {...objectMembers};
     for (final category in tokens.categories) {
       if (category.isEmpty) continue;
       if (!first) buffer.writeln();
@@ -115,7 +165,9 @@ class DartColorsEmitter implements TokenEmitter {
         'category',
       );
       final field = uniqueName(requested, takenFields);
-      buffer.writeln('  /// Tokens under the `${category.name}` category.');
+      buffer.writeln(
+        '  /// Tokens under the `${commentSafe(category.name)}` category.',
+      );
       if (field != requested) {
         buffer.write(
           renameNote('  ', category.name, field, against: 'category'),

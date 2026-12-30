@@ -82,4 +82,45 @@ extension TokenFilter on TokenSet {
 
     return apply(this);
   }
+
+  /// A copy holding only the token types named in [include] (all of them when
+  /// it is empty) and not named in [exclude], themes included. Types are those
+  /// [flattenTokens] reports — `color`, `dimension`, `typography`, `shadow`,
+  /// `gradient`, `border`, `duration`, `cubicBezier`, `opacity` — matched
+  /// without regard to case. Issues are kept.
+  TokenSet filterTypes({
+    Set<String> include = const {},
+    Set<String> exclude = const {},
+  }) {
+    if (include.isEmpty && exclude.isEmpty) return this;
+    final wanted = {for (final type in include) type.toLowerCase()};
+    final unwanted = {for (final type in exclude) type.toLowerCase()};
+    List<T> keep<T>(String type, List<T> list) {
+      final name = type.toLowerCase();
+      return (wanted.isEmpty || wanted.contains(name)) &&
+              !unwanted.contains(name)
+          ? list
+          : <T>[];
+    }
+
+    TokenSet apply(TokenSet set) => TokenSet(
+          keep('color', set.categories),
+          warnings: set.warnings,
+          issues: set.issues,
+          spacings: keep('dimension', set.spacings),
+          shadows: keep('shadow', set.shadows),
+          typographies: keep('typography', set.typographies),
+          gradients: keep('gradient', set.gradients),
+          borders: keep('border', set.borders),
+          durations: keep('duration', set.durations),
+          easings: keep('cubicBezier', set.easings),
+          opacities: keep('opacity', set.opacities),
+          themes: {
+            for (final theme in set.themes.entries)
+              theme.key: apply(theme.value),
+          },
+        );
+
+    return apply(this);
+  }
 }
