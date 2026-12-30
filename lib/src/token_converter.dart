@@ -79,6 +79,9 @@ class TokenConverter {
 
   final Map<String, _CachedFile> _cache = {};
 
+  /// How many token files are read at once.
+  static const int _openFiles = 64;
+
   /// A file modified within this long of being read is read again next time:
   /// two saves inside one timestamp tick are indistinguishable by size and
   /// modification time alone.
@@ -196,27 +199,35 @@ class TokenConverter {
   Future<List<Map<String, Object?>>> _documentsOf(
     List<File> files,
     Set<String> reparsed,
-  ) {
-    return Future.wait(
-      files.map((file) async {
-        final stat = file.statSync();
-        final cached = incremental ? _cache[file.path] : null;
-        if (cached != null && cached.isCurrent(stat)) return cached.document;
+  ) async {
+    Future<Map<String, Object?>> read(File file) async {
+      final stat = file.statSync();
+      final cached = incremental ? _cache[file.path] : null;
+      if (cached != null && cached.isCurrent(stat)) return cached.document;
 
-        final source = await file.readAsString();
-        final document = _parser.documentOf(source, source: file.path);
-        reparsed.add(file.path);
-        if (incremental) {
-          _cache[file.path] = _CachedFile(
-            document,
-            stat.modified,
-            stat.size,
-            DateTime.now(),
-          );
-        }
-        return document;
-      }),
-    );
+      final source = await file.readAsString();
+      final document = _parser.documentOf(source, source: file.path);
+      reparsed.add(file.path);
+      if (incremental) {
+        _cache[file.path] = _CachedFile(
+          document,
+          stat.modified,
+          stat.size,
+          DateTime.now(),
+        );
+      }
+      return document;
+    }
+
+    // In batches: opening every file of a large export at once runs out of
+    // file descriptors.
+    final documents = <Map<String, Object?>>[];
+    for (var i = 0; i < files.length; i += _openFiles) {
+      documents.addAll(
+        await Future.wait(files.skip(i).take(_openFiles).map(read)),
+      );
+    }
+    return documents;
   }
 
   void _forgetUnused(Set<String> inUse) =>

@@ -39,7 +39,8 @@ Map<String, Object> parseConfig(String source) {
 
   for (final raw in source.split('\n')) {
     number++;
-    final line = raw.replaceFirst(_comment, '').trimRight();
+    // Trimmed first: `.` does not match the `\r` of a CRLF file.
+    final line = raw.trimRight().replaceFirst(_comment, '').trimRight();
     if (line.trim().isEmpty) continue;
 
     if (line.startsWith(' ')) {
